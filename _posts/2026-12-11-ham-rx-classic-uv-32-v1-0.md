@@ -5,8 +5,8 @@ date: 2026-12-11
 author: K4RJM
 categories: [amateur-radio, firmware]
 permalink: /ham-rx-classic/uv-32-v1-0/
-description: "Download Ham-Rx Classic v1.0 for the UV-32. See the new display, GPS satellite IDs, and what worked in my APRS beacon tests."
-excerpt: "I’ve put the firmware, both flashers, the illustrated owner’s manual and the wallet card in one ZIP. Here’s what changed on the UV-32, and where I landed on APRS."
+description: "K4RJM’s custom firmware for the Baofeng UV-32 brings a clearer tuning display and APRS position beacons. Here’s how it performed on the air."
+excerpt: "Ham-Rx Classic is my custom firmware for the Baofeng UV-32. Version 1.0 brings a clearer channel display, GPS satellite details and manual or timed APRS position beacons."
 image:
   path: /ham-rx-classic/v1.0/uv32-classic-v1.png
   width: 1200
@@ -14,23 +14,29 @@ image:
   alt: "Ham-Rx Classic v1.0 with the UV-32 memory and VFO screens side by side"
 ---
 
-I’ve put everything in one ZIP this time. One download gets you the Windows offline flasher, the browser flasher, the v1.0 firmware, checksums, source code, and the updated 7 × 5 owner’s manual with screenshots. If you like a paper reference by the radio, print page 32 at **Actual Size** and fold it into a wallet card.
+I built Ham-Rx Classic for the Baofeng UV-32 because I wanted to glance at the radio and know which repeater I was on, which side the tuning knob would change, and how strong the signal was. Version 1.0 puts that information together on the home screen. It also gives the handheld a way to report its GPS position over the air.
 
-**[Download the complete Ham-Rx Classic v1.0 ZIP](https://github.com/K4RJM/k4rjm.github.io/raw/main/ham-rx-classic/v1.0/Ham-Rx_Classic_UV32_v1.0_Complete.zip)**
+In memory mode, the repeater name and receive frequency sit above the bank name and channel number. In VFO mode, the frequency gets the space, right down to the last two digits. Both sides have a signal bar beneath the meter scale.
 
-![Ham-Rx Classic memory mode shows the channel name, bank and channel number. VFO mode shows 144.39000 MHz.]({{ page.image.path | relative_url }})
+![The UV-32 in memory mode and VFO mode, showing the active side, tuned frequency and signal meter.]({{ page.image.path | relative_url }})
 
-The channel and VFO screens are easier to read. The signal bar sits below the meter scale, and those last two little frequency digits finally line up. On the GPS screen, press **3** from the coordinate view to see which satellites the radio is using for its fix.
+## GPS and position beacons
 
-## My one regret is APRS receive
+When the GPS shows a satellite count, you can see which satellites are contributing to the fix. Open the coordinates screen and press **3** to see the systems and satellite IDs reported by the receiver.
 
-My AnyTone D890UV received a position beacon from the UV-32. Going the other way, I could hear the D890UV’s packet burst on the UV-32, but I couldn’t get it to decode reliably. I took the unfinished receive menus out of v1.0.
+To send your position on **144.390 MHz**, enter your callsign and SSID under **APRS → Settings**. With a fresh GPS fix, open **Send Beacon** and press **OK**. If you want to report your position as you travel, choose an interval from **1 to 60 minutes**, turn on **Automatic**, and keep APRS open. Returning to the home screen stops the timer.
 
-You can send your position on **144.390 MHz**. Enter your callsign and SSID under **APRS → Settings**. Once you have a GPS fix, open **Send Beacon** and press **OK** to send once. For automatic updates, set an interval from **1 to 60 minutes**, switch **Beacon mode** to **Automatic**, and keep APRS open. Returning to the home screen stops the timer.
+## The part I wanted to get working
 
-## Installing on Windows
+My one regret with this release is APRS receive. In my on-air test, my AnyTone D890UV picked up the UV-32’s position beacon. When I sent a beacon back from the AnyTone, I could hear the packet burst on the UV-32, but I couldn’t get it to decode reliably. That’s why v1.0 lets you send your position and leaves out the station list and message inbox.
 
-Right-click the downloaded ZIP and open **Properties**. On the **General** tab, select **Unblock** if it appears, then click **Apply** and **OK**. Choose **Extract All** and open **START-HERE.txt**. It walks you through backing up the radio and selecting the firmware in the flasher.
+## Download and installation
+
+**[Download Ham-Rx Classic v1.0 for the Baofeng UV-32](https://github.com/K4RJM/k4rjm.github.io/raw/main/ham-rx-classic/v1.0/Ham-Rx_Classic_UV32_v1.0_Complete.zip)**
+
+The ZIP contains the firmware, Windows offline flasher, browser flasher, checksums, source code and illustrated owner’s manual. For a quick reference to keep with the radio, print page 32 of the manual at **Actual Size** and fold it into a wallet card.
+
+On Windows, right-click the ZIP and open **Properties**. Under **General**, select **Unblock** if it appears, then **Apply** and **OK**. Choose **Extract All** and open **START-HERE.txt** for the backup and flashing instructions.
 
 73,  
 Rob, K4RJM
