@@ -1,147 +1,26 @@
 ---
 layout: null
 ---
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>K4RJM | Amateur Radio</title>
+<meta name="description" content="Radio firmware, browser programmers and field notes from Rob, K4RJM. Find UV-32, MINI-5, AnyTone and GM-30 Pro projects.">
 <style>
-* { box-sizing: border-box; }
-body {
-  margin: 0;
-  background: #0b1220;
-  color: #e5edf7;
-  font-family: Arial, sans-serif;
-  line-height: 1.7;
-}
-header {
-  padding: 65px 20px;
-  text-align: center;
-  background: linear-gradient(135deg,#142b48,#101827);
-}
-header h1 {
-  font-size: 3.5rem;
-  margin: 0;
-  color: #65c9ff;
-}
-header p { color: #b8c8da; }
-nav {
-  padding: 15px;
-  text-align: center;
-  background: #172338;
-}
-nav a {
-  color: #e5edf7;
-  margin: 0 15px;
-  text-decoration: none;
-}
-main {
-  max-width: 950px;
-  margin: auto;
-  padding: 30px 20px;
-}
-section { margin-bottom: 45px; }
-h2 { color: #65c9ff; }
-.card {
-  background: #172338;
-  padding: 25px;
-  margin: 15px 0;
-  border-radius: 12px;
-  border: 1px solid #2b415e;
-}
-a { color: #65c9ff; }
-footer {
-  text-align: center;
-  padding: 25px;
-  color: #9aaec4;
-  border-top: 1px solid #2b415e;
-}
-</style>
-</head>
-<body>
-<header>
-  <h1>K4RJM</h1>
-  <p>Amateur Radio • Technology • Projects • Reviews</p>
-  <p>Exploring the evolving world of amateur radio</p>
-</header>
-<nav>
-  <a href="#about">About</a>
-  <a href="#articles">Articles</a>
-  <a href="#projects">Projects</a>
-</nav>
-<main>
-<section id="about">
-  <h2>Welcome to K4RJM</h2>
-  <p>
-    A place to share amateur radio experiences,
-    digital voice technology, equipment reviews,
-    software projects, and practical information
-    for fellow radio enthusiasts.
-  </p>
-</section>
-
-<section id="articles">
-  <h2>Articles & Blog</h2>
-
-  {% for post in site.posts %}
-  <div class="card">
-    <h3>
-      <a href="{{ post.url | relative_url }}">
-        {{ post.title }}
-      </a>
-    </h3>
-
-    <p>
-      {{ post.date | date: "%B %-d, %Y" }}
-      • K4RJM
-    </p>
-
-    <p>
-      {{ post.excerpt | strip_html | truncatewords: 45 }}
-    </p>
-
-    <p>
-      <a href="{{ post.url | relative_url }}">
-        Read Full Article →
-      </a>
-    </p>
-  </div>
-  {% endfor %}
-</section>
-
-<section id="projects">
-  <h2>Software &amp; Projects</h2>
-  <div class="card">
-    <h3>Ham-Rx Classic · Baofeng UV-32</h3>
-    <p>Firmware v1.0 adds manual and timed APRS position beacons on 144.390 MHz. You can see which satellites contributed to your GPS fix. The complete ZIP includes both flashers, the firmware, source and the illustrated manual with a wallet card. APRS packet reception is unavailable in this release.</p>
-    <a href="/ham-rx-classic/uv-32-v1-0/">Read the release post and download v1.0 →</a>
-  </div>
-  <div class="card">
-    <h3>Ham-Rx Bluetooth Radio Programmer</h3>
-    <p>Version 20.33 supports the Baofeng MINI-5 and UV-32, Radtel RT-950 Pro and Bajeton BJ-9000. Import a channel list or append channels to empty slots with a preview and Undo. Supported AnyTone D168UV and D890UV codeplugs can supply analog channels.</p>
-    <a href="/baofeng-mini5-bt-cps-unofficial/">Open the browser programmer →</a>
-  </div>
-  <div class="card">
-    <h3>AnyTone AT-D890UV Enhanced</h3>
-    <p>The 1.06c firmware updates caller screens and adds local or UTC receive timestamps. The latest build corrects false missed private-call alerts in emulation, with handset confirmation pending. The separate Windows CPS 1.06 R2 update imports RadioID contact CSV files.</p>
-    <a href="https://github.com/K4RJM/D890UV-Enhanced#downloads">See firmware, CPS and screen comparisons →</a>
-  </div>
-  <div class="card">
-    <h3>AnyTone AT-D868UV Enhanced</h3>
-    <p>Version 2.44 is the supported release. The 2.45 prerelease corrects the receive time-slot display in emulation and steadies the caller timestamp. Handset confirmation of the time-slot fix is pending. Before converting a stock radio, check hardware revision 1.10, factory firmware 2.40 and both chip markings against the project guide.</p>
-    <a href="https://github.com/K4RJM/D868UV-Enhanced">Check hardware compatibility and release options →</a>
-  </div>
-  <div class="card">
-    <h3>GMRS-Rx · Radioddity GM-30 Pro</h3>
-    <p>The v0.2.0 development programmer opens GM-30 Pro images and lets you edit channels, ten native banks, VFO settings and DTMF entries. Save an edited image locally. Bluetooth radio reads and writes still require physical-radio validation.</p>
-    <a href="/gmrs-rx/">Open the development programmer →</a>
-  </div>
-</section>
-</main>
-<footer>
-  © 2026 K4RJM • Amateur Radio
-</footer>
-</body>
-</html>
+:root{--ink:#162e2d;--paper:#fbfaf5;--green:#145952;--edge:#c7cfbf;--orange:#ffc279}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui, sans-serif}a{color:var(--green);text-underline-offset:.23em}a:hover{text-decoration:underline}a:focus-visible{outline:3px solid #dc7f27;outline-offset:4px}.wrap{width:min(1190px,90%);margin:auto}header{background:#122423;color:white}nav{display:flex;align-items:center;justify-content:space-between;min-height:72px;gap:16px}nav a{color:inherit;text-decoration:none}.brand{font:800 26px/1 system-ui;letter-spacing:-.055em}.brand:before{content:"";display:inline-block;background:var(--orange);width:9px;height:19px;transform:skew(-15deg);margin-right:9px}.navlinks{display:flex;gap:clamp(12px,3vw,38px);font-size:15px}.hero{background:#191a17 url('/assets/radio/bench.webp') 61% center/cover no-repeat;color:white;display:grid;align-items:center;min-height:clamp(360px,36vw,555px);border-bottom:5px solid #cc8e4d}.hero h1{font:normal clamp(54px,6.7vw,105px)/.95 Georgia,serif;letter-spacing:-.06em;margin:0 0 22px}.hero p{font-size:clamp(17px,1.55vw,22px);line-height:1.4;max-width:440px;margin:0 0 27px;color:#faf4e9}.action{display:inline-flex;align-items:center;min-height:44px;padding:9px 17px;background:var(--orange);color:#242a23;text-decoration:none;font-weight:700;border-radius:4px}.section{padding:clamp(36px,5vw,67px) 0 0}.section h2{font:normal clamp(36px,4vw,54px)/1.12 Georgia,serif;letter-spacing:-.045em;margin:0 0 23px}.cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:18px}.card{position:relative;display:flex;flex-direction:column;grid-column:span 2;min-width:0;border:1px solid var(--edge);padding:25px;background:#fff}.major{grid-column:span 3;overflow:hidden;background:#e9f0e5;min-height:250px;padding-right:clamp(138px,14vw,210px)}.major:nth-child(2){background:#e5edf2}.product{position:absolute;right:10px;top:16px;width:clamp(117px,13vw,185px);height:calc(100% - 32px);object-fit:contain}.tag{font:700 12px/1.4 ui-monospace,Consolas,monospace;text-transform:uppercase;letter-spacing:.07em;color:#47635b}.card h3{font-size:clamp(23px,2.1vw,33px);letter-spacing:-.05em;line-height:1.09;margin:9px 0 12px}.card p{font-size:15px;line-height:1.48;margin:0 0 18px}.card a,.article a{font-weight:700}.card a{margin-top:auto}.article{display:grid;grid-template-columns:minmax(100px,.55fr) 2fr;gap:20px;border-top:1px solid var(--edge);padding:21px 0}.article time{color:#47635b;font:14px/1.5 ui-monospace,Consolas,monospace}.article h3{margin:0;font:normal clamp(23px,2.6vw,36px)/1.18 Georgia,serif}.article a{color:var(--ink);font-weight:inherit;text-decoration:none}.article a:hover{text-decoration:underline}.article p{margin:8px 0 0;max-width:75ch}.about{border-top:1px solid var(--edge);margin-top:32px;padding:30px 0 44px}.about h2{font-size:22px;margin:0}.about p{margin:.4em 0 0}footer{background:#122423;color:#e4ece3;padding:22px 0;font-size:14px}.skip{position:absolute;top:-100px;padding:8px;background:white;z-index:2}.skip:focus{top:5px}
+@media(max-width:850px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.card,.major{grid-column:span 1}.major{padding-right:100px}.product{width:90px;right:4px}.hero{background-image:linear-gradient(90deg,#090805a8,transparent 90%),url('/assets/radio/bench.webp')}}
+@media(max-width:620px){nav{min-height:58px}.navlinks{font-size:14px}.hero{min-height:435px;align-items:end;background-position:74% top;background-size:auto 100%;background-image:linear-gradient(0deg,#090807 2%,#090807cf 34%,transparent 75%),url('/assets/radio/bench.webp')}.hero .wrap{padding-bottom:28px}.hero h1{font-size:55px;margin-bottom:12px}.hero p{max-width:29ch;font-size:17px;margin-bottom:16px}.cards{grid-template-columns:1fr}.major{padding-right:35%;min-height:210px}.product{width:30%;right:2%}.article{grid-template-columns:1fr;gap:7px}.card{padding-left:19px}.wrap{width:92%}}
+</style></head><body><a href="#projects" class="skip">Skip to projects</a>
+<header><nav class="wrap"><a class="brand" href="/">K4RJM</a><div class="navlinks"><a href="#projects">Projects</a><a href="#articles">Articles</a><a href="#about">About</a></div></nav></header>
+<main><section class="hero"><div class="wrap"><h1>Amateur radio<br>with K4RJM</h1><p>Custom firmware, radio programmers and notes from my workbench.</p><a class="action" href="#projects">Explore the projects ↓</a></div></section>
+<div class="wrap"><section id="projects" class="section"><h2>Software &amp; projects</h2><div class="cards">
+<article class="card major"><img class="product" src="/assets/radio/uv32.webp" alt="Baofeng UV-32 handheld"><span class="tag">Baofeng UV-32 · v1.0</span><h3>Ham-Rx Classic</h3><p>A clearer tuning display, GPS satellite IDs and manual or timed APRS position beacons. Packet reception is unavailable in v1.0.</p><a href="/ham-rx-classic/uv-32-v1-0/">Release story &amp; download →</a></article>
+<article class="card major"><img class="product" src="/assets/radio/mini.webp" alt="Baofeng MINI-5 handheld"><span class="tag">Bluetooth CPS · v20.33</span><h3>Ham-Rx Programmer</h3><p>Edit channels for the MINI-5, UV-32, RT-950 Pro and BJ-9000 in your browser. Preview imports and append analog channels to empty slots.</p><a href="/baofeng-mini5-bt-cps-unofficial/">Open the programmer →</a></article>
+<article class="card"><span class="tag">AnyTone · 1.06c</span><h3>D890UV Enhanced</h3><p>Caller screens with local or UTC timestamps, a missed-call fix awaiting handset confirmation, and a Windows CPS update for RadioID imports.</p><a href="https://github.com/K4RJM/D890UV-Enhanced#downloads">Screens &amp; downloads →</a></article>
+<article class="card"><span class="tag">AnyTone · 2.44 / 2.45</span><h3>D868UV Enhanced</h3><p>2.44 is the supported release. The 2.45 prerelease updates the RX time-slot display in emulation. Check the hardware revision, factory firmware and both chip markings before flashing.</p><a href="https://github.com/K4RJM/D868UV-Enhanced">Compatibility &amp; releases →</a></article>
+<article class="card"><span class="tag">Radioddity · Development</span><h3>GMRS-Rx</h3><p>Edit GM-30 Pro channels, native banks, VFO settings and DTMF entries in a radio image. Bluetooth reads and writes still need hardware validation.</p><a href="/gmrs-rx/">Open GMRS-Rx v0.2.0 →</a></article>
+</div></section><section id="articles" class="section"><h2>Articles from the shack</h2>
+{% for post in site.posts %}
+<article class="article"><time datetime="{{ post.date | date_to_xmlschema }}">{{ post.date | date: "%b %-d, %Y" }}</time><div><h3><a href="{{ post.url | relative_url }}">{{ post.title | escape }}</a></h3><p>{{ post.excerpt | strip_html | truncatewords: 42 }}</p></div></article>
+{% endfor %}
+</section><section id="about" class="about"><h2>About K4RJM</h2><p>I’m Rob, K4RJM. I work on amateur radio firmware and programming tools, and share what I learn testing them on the air.</p></section></div></main>
+<footer><div class="wrap">73, Rob · K4RJM</div></footer></body></html>
