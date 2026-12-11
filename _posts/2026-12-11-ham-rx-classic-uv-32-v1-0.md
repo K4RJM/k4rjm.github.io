@@ -18,13 +18,27 @@ I built Ham-Rx Classic for the Baofeng UV-32 because I wanted to glance at the r
 
 In memory mode, the repeater name and receive frequency sit above the bank name and channel number. In VFO mode, the frequency gets the space, right down to the last two digits. Both sides have a signal bar beneath the meter scale.
 
-![The UV-32 in memory mode and VFO mode, showing the active side, tuned frequency and signal meter.]({{ page.image.path | relative_url }})
+<style>
+.radio-screens {display:flex;flex-wrap:wrap;justify-content:center;gap:24px;margin:24px 0}.radio-screens figure {width:240px;max-width:100%;margin:0}.radio-screens img {display:block;width:100%;height:auto}.radio-screens figcaption {margin-top:8px;line-height:1.4}
+</style>
+
+<div class="radio-screens">
+<figure><img src="/ham-rx-classic/v1.0/screens/Channel-preview.png" width="240" height="320" alt="Memory mode screen on the UV-32. The repeater name, bank and channel number appear together on side A."><figcaption><strong>Memory mode.</strong> The repeater name, bank and channel number appear together on side A.</figcaption></figure>
+<figure><img src="/ham-rx-classic/v1.0/screens/VFO-preview.png" width="240" height="320" alt="VFO mode screen on the UV-32. MAIN marks side B, tuned to 144.39000 MHz."><figcaption><strong>VFO mode.</strong> MAIN marks side B, tuned to 144.39000 MHz.</figcaption></figure>
+</div>
 
 ## GPS and position beacons
 
 When the GPS shows a satellite count, you can see which satellites are contributing to the fix. Open the coordinates screen and press **3** to see the systems and satellite IDs reported by the receiver.
 
 To send your position on **144.390 MHz**, enter your callsign and SSID under **APRS → Settings**. With a fresh GPS fix, open **Send Beacon** and press **OK**. If you want to report your position as you travel, choose an interval from **1 to 60 minutes**, turn on **Automatic**, and keep APRS open. Returning to the home screen stops the timer.
+
+<div class="radio-screens">
+<figure><img src="/ham-rx-classic/v1.0/screens/satellites.png" width="240" height="320" alt="Satellites used screen on the UV-32. Press 3 from Coordinates to see the systems and IDs used in the fix."><figcaption><strong>Satellites used.</strong> Press 3 from Coordinates to see the systems and IDs used in the fix.</figcaption></figure>
+<figure><img src="/ham-rx-classic/v1.0/screens/send.png" width="240" height="320" alt="Send Beacon screen on the UV-32. Check the callsign, frequency, GPS fix and power before pressing OK."><figcaption><strong>Send Beacon.</strong> Check the callsign, frequency, GPS fix and power before pressing OK.</figcaption></figure>
+</div>
+
+*Firmware screen examples use simulated radio and GPS data.*
 
 ## The part I wanted to get working
 
