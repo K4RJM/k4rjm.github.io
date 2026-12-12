@@ -16,7 +16,7 @@ image:
 
 I wanted to be able to pick up my UV-32, see which repeater I was on and know exactly what the tuning knob would change. That’s where Ham-Rx Classic started. With **Classic v1.1.4**, you can now install the firmware, set up your channels and check for future updates from the same browser page.
 
-**[Open Ham-Rx Programmer for the UV-32](https://k4rjm.github.io/ham-rx/?radio=uv32)**
+<a href="/ham-rx/?radio=uv32" style="display:inline-block;padding:10px 18px;background:#145952;color:white;border-radius:5px;font-weight:700;text-decoration:none">Launch Ham-Rx →</a>
 
 ## Install or update Classic
 
