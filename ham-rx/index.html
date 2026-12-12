@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ham-Rx Radio Programmer</title>
+<meta name="description" content="Program supported handheld radios and install Ham-Rx Classic on the Baofeng UV-32.">
+</head>
+<body style="background:#101923;color:#f1f6ff;font:16px system-ui;padding:2rem">
+<p id="loading">Opening Ham-Rx Programmer…</p>
+<noscript>Enable JavaScript to use the radio programmer.</noscript>
+<script type="module">
+// Load the current Pages build at the same origin, keeping the public URL and radio selection.
+const root = '/baofeng-mini5-bt-cps-unofficial/';
+try {
+  const response = await fetch(root + 'index.html', {cache:'no-cache'});
+  if (!response.ok || response.redirected) throw Error('Programmer unavailable');
+  const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+  if (!page.getElementById('uatProtocol')) throw Error('Incomplete programmer');
+  const base = document.createElement('base');
+  base.href = root;
+  page.head.prepend(base);
+  const scripts = [...page.querySelectorAll('script')];
+  document.documentElement.replaceWith(document.adoptNode(page.documentElement));
+  for (const original of scripts) {
+    const script = document.createElement('script');
+    for (const attr of original.attributes) script.setAttribute(attr.name,attr.value);
+    script.textContent = original.textContent;
+    original.replaceWith(script);
+  }
+} catch (error) {
+  document.body.textContent = 'Ham-Rx Programmer could not load. Check your connection and refresh this page.';
+}
+</script>
+</body>
+</html>

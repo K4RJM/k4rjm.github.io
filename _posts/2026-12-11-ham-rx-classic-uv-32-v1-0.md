@@ -16,7 +16,7 @@ image:
 
 I wanted to be able to pick up my UV-32, see which repeater I was on and know exactly what the tuning knob would change. That’s where Ham-Rx Classic started. With **Classic v1.1.4**, you can now install the firmware, set up your channels and check for future updates from the same browser page.
 
-**[Open Ham-Rx Programmer for the UV-32](https://k4rjm.github.io/baofeng-mini5-bt-cps-unofficial/?radio=uv32)**
+**[Open Ham-Rx Programmer for the UV-32](https://k4rjm.github.io/ham-rx/?radio=uv32)**
 
 ## Install or update Classic
 
@@ -63,7 +63,7 @@ To send your position on **144.390 MHz**, enter your callsign and SSID under **A
 
 My one regret with this release is APRS receive. In my on-air test, my AnyTone D890UV picked up the UV-32’s position beacon. When I sent a beacon back from the AnyTone, I could hear the packet burst on the UV-32, but I couldn’t get it to decode reliably. That’s why Classic lets you send your position and leaves out the station list and message inbox.
 
-**[Open the UV-32 programmer](https://k4rjm.github.io/baofeng-mini5-bt-cps-unofficial/?radio=uv32)**
+**[Open the UV-32 programmer](https://k4rjm.github.io/ham-rx/?radio=uv32)**
 
 73,  
 Rob, K4RJM
