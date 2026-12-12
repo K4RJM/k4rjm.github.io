@@ -1,12 +1,12 @@
 ---
 layout: post
-title: "Ham-Rx Classic v1.0 for the Baofeng UV-32"
+title: "Ham-Rx Classic v1.1.4 for the Baofeng UV-32"
 date: 2026-12-11
 author: K4RJM
 categories: [amateur-radio, firmware]
 permalink: /ham-rx-classic/uv-32-v1-0/
-description: "K4RJM’s custom firmware for the Baofeng UV-32 brings a clearer tuning display and APRS position beacons. Here’s how it performed on the air."
-excerpt: "Ham-Rx Classic is my custom firmware for the Baofeng UV-32. Version 1.0 brings a clearer channel display, GPS satellite details and manual or timed APRS position beacons."
+description: "Install Classic v1.1.4, program your UV-32 and check for updates in Ham-Rx Programmer."
+excerpt: "One browser page now handles firmware, channels, programmable keys and APRS beacon settings for the Baofeng UV-32."
 image:
   path: /ham-rx-classic/v1.0/uv32-classic-v1.png
   width: 1200
@@ -14,9 +14,28 @@ image:
   alt: "Ham-Rx Classic v1.0 with the UV-32 memory and VFO screens side by side"
 ---
 
-I built Ham-Rx Classic for the Baofeng UV-32 because I wanted to glance at the radio and know which repeater I was on, which side the tuning knob would change, and how strong the signal was. Version 1.0 puts that information together on the home screen. It also gives the handheld a way to report its GPS position over the air.
+I wanted to be able to pick up my UV-32, see which repeater I was on and know exactly what the tuning knob would change. That’s where Ham-Rx Classic started. With **Classic v1.1.4**, you can now install the firmware, set up your channels and check for future updates from the same browser page.
 
-In memory mode, the repeater name and receive frequency sit above the bank name and channel number. In VFO mode, the frequency gets the space, right down to the last two digits. Both sides have a signal bar beneath the meter scale.
+**[Open Ham-Rx Programmer for the UV-32](https://k4rjm.github.io/baofeng-mini5-bt-cps-unofficial/?radio=uv32)**
+
+## Install or update Classic
+
+Use desktop Chrome or Edge and a UV-32 USB programming cable. Save a backup before flashing. A DAT file saves programming data and can’t restore the factory firmware.
+
+1. **Read your radio.** Plug in the cable, turn on the UV-32 and choose **Read Cable**. Select **Save .dat copy** and keep the file.
+2. **If you’re running factory firmware**, choose **UV-32 firmware → Install Classic**. This replaces the factory firmware. You can also keep the stock firmware and just program your channels.
+3. **If you’re already running Classic**, select **Firmware update available** to see what’s changed since your version. Choose **Update to v1.1.4**. If the read shows v1.1.4, you’re up to date.
+4. **To flash**, select **Flash Ham-Rx Classic** and choose the UV-32 cable. Follow the on-screen prompts and keep the cable connected through verification. After the radio restarts and the installer releases the cable, return to **Read Cable** to confirm the version.
+
+## Make the keys work the way you operate
+
+In **Optional settings → Programmable keys**, you can assign short and long presses for SK1, SK2, P1 and P2. I like the same arrangement I use on my AnyTones. Set **SK1 short press** to **Scan** and **SK1 long press** to **Scan Skip**. Then tap to scan and hold to skip a noisy channel. Choose **Save Classic settings** to write the assignments.
+
+For everyday channel changes you can use Bluetooth or the cable. Turn GPS off before programming over Bluetooth. Firmware installation uses USB.
+
+## What changed on the display
+
+The channel name is shorter in height, the frequency sits between the name and the bank row, and there’s more space above the yellow divider for the S-meter. The secondary channel readout now has room for larger lettering.
 
 <style>
 .radio-screens {display:flex;flex-wrap:wrap;justify-content:center;gap:24px;margin:24px 0}.radio-screens figure {width:240px;max-width:100%;margin:0}.radio-screens img {display:block;width:100%;height:auto}.radio-screens figcaption {margin-top:8px;line-height:1.4}
@@ -38,19 +57,13 @@ To send your position on **144.390 MHz**, enter your callsign and SSID under **A
 <figure><img src="/ham-rx-classic/v1.0/screens/send.png" width="240" height="320" alt="Send Beacon screen on the UV-32. Check the callsign, frequency, GPS fix and power before pressing OK."><figcaption><strong>Send Beacon.</strong> Check the callsign, frequency, GPS fix and power before pressing OK.</figcaption></figure>
 </div>
 
-*Firmware screen examples use simulated radio and GPS data.*
+*These earlier v1.0 screens illustrate the controls using simulated radio and GPS data.*
 
 ## The part I wanted to get working
 
-My one regret with this release is APRS receive. In my on-air test, my AnyTone D890UV picked up the UV-32’s position beacon. When I sent a beacon back from the AnyTone, I could hear the packet burst on the UV-32, but I couldn’t get it to decode reliably. That’s why v1.0 lets you send your position and leaves out the station list and message inbox.
+My one regret with this release is APRS receive. In my on-air test, my AnyTone D890UV picked up the UV-32’s position beacon. When I sent a beacon back from the AnyTone, I could hear the packet burst on the UV-32, but I couldn’t get it to decode reliably. That’s why Classic lets you send your position and leaves out the station list and message inbox.
 
-## Download and installation
-
-**[Download Ham-Rx Classic v1.0 for the Baofeng UV-32](https://github.com/K4RJM/k4rjm.github.io/raw/main/ham-rx-classic/v1.0/Ham-Rx_Classic_UV32_v1.0_Complete.zip)**
-
-The ZIP contains the firmware, Windows offline flasher, browser flasher, checksums, source code and illustrated owner’s manual. For a quick reference to keep with the radio, print page 32 of the manual at **Actual Size** and fold it into a wallet card.
-
-On Windows, right-click the ZIP and open **Properties**. Under **General**, select **Unblock** if it appears, then **Apply** and **OK**. Choose **Extract All** and open **START-HERE.txt** for the backup and flashing instructions.
+**[Open the UV-32 programmer](https://k4rjm.github.io/baofeng-mini5-bt-cps-unofficial/?radio=uv32)**
 
 73,  
 Rob, K4RJM
