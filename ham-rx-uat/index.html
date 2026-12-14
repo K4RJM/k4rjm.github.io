@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Ham-Rx UAT · Radio Programmer</title>
+</head>
+<body style="background:#101923;color:#f1f6ff;font:16px system-ui;padding:2rem">
+<p>Opening the Ham-Rx test programmer…</p>
+<noscript>Enable JavaScript to use the radio programmer.</noscript>
+<script type="module">
+// Keep this bookmark stable. Resolve assets and modules against the UAT deployment.
+const root = '/baofeng-mini5-bt-cps-unofficial-uat/';
+try {
+  const response = await fetch(root + 'index.html', {cache:'no-cache',redirect:'error'});
+  if (!response.ok) throw Error('UAT unavailable');
+  const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+  if (!page.getElementById('uatProtocol') ||
+      !page.querySelector('[role="note"]')?.textContent.includes('UAT · DEVELOPMENT'))
+    throw Error('Expected the UAT programmer');
+  const base = document.createElement('base');
+  base.href = root;
+  page.head.prepend(base);
+  const robots = document.createElement('meta');
+  robots.name = 'robots';
+  robots.content = 'noindex';
+  page.head.append(robots);
+  page.title = 'Ham-Rx UAT · Radio Programmer';
+  const scripts = [...page.querySelectorAll('script')];
+  document.documentElement.replaceWith(document.adoptNode(page.documentElement));
+  for (const original of scripts) {
+    const script = document.createElement('script');
+    for (const attr of original.attributes) script.setAttribute(attr.name,attr.value);
+    script.textContent = original.textContent;
+    original.replaceWith(script);
+  }
+} catch (error) {
+  document.body.textContent = 'The Ham-Rx test programmer could not load. Check your connection and refresh this page.';
+}
+</script>
+</body>
+</html>
