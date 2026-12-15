@@ -49,4 +49,5 @@ layout: null
 <article class="article"><time datetime="{{ post.date | date_to_xmlschema }}">{{ post.date | date: "%b %-d, %Y" }}</time><div><h3><a href="{{ post.url | relative_url }}">{{ post.title | escape }}</a></h3><p>{{ post.excerpt | strip_html | truncatewords: 42 }}</p></div></article>
 {% endfor %}
 </section><section id="about" class="about"><h2>About K4RJM</h2><p>I’m Rob, K4RJM, a member of the <a href="https://jtrg.org/">Jupiter Tequesta Repeater Group (JTRG)</a>. I work on amateur radio firmware and programming tools, and share what I learn testing them on the air.</p></section></div></main>
+<div class="wrap">{% include k4rjm-share.html %}</div>
 <footer><div class="wrap">73, Rob · K4RJM</div></footer></body></html>

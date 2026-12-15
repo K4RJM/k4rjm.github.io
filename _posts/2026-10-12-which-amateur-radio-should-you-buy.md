@@ -222,3 +222,5 @@ Before buying, listen, ask questions, explore the networks, and decide how you a
 - [Icom — D-STAR](https://www.icomamerica.com/explore/d-star/)
 - [NXDN Forum — Technical Specifications](https://www.nxdn-forum.com/what-is-nxdn/technical-specifications-of-nxdn/)
 - [M17 Project](https://m17project.org/about/)
+
+{% include k4rjm-share.html %}

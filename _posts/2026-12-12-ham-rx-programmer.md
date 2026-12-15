@@ -26,3 +26,5 @@ UV-32 owners can keep the stock firmware or [learn about Ham-Rx Classic](/ham-rx
 Ham-Rx is free. Bookmark [k4rjm.github.io/ham-rx/](https://k4rjm.github.io/ham-rx/) to go straight to the programmer.
 
 73, Rob · K4RJM
+
+{% include k4rjm-share.html %}

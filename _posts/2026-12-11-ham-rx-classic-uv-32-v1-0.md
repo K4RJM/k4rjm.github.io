@@ -99,39 +99,5 @@ Open **APRS → Settings** and enter your callsign and SSID. Once GPS has a fres
 73,  
 Rob, K4RJM
 
-{% assign article_url = page.url | absolute_url %}
-<div aria-label="Share this post" role="group" class="uv32-share">
-  <a class="uv32-share-action" href="https://www.facebook.com/sharer/sharer.php?u={{ article_url | url_encode }}" target="_blank" rel="noopener noreferrer">Share on Facebook</a>
-  <button class="uv32-share-action" type="button" id="uv32-copy" hidden>Copy link</button>
-  <input id="uv32-url" aria-label="Link to this post" type="text" value="{{ article_url | escape }}" readonly hidden>
-  <span id="uv32-status" role="status" aria-live="polite"></span>
-</div>
-<style>
-.uv32-share {display:flex; flex-wrap:wrap; gap:10px; align-items:center; border-top:1px solid #d1d8dd; padding-top:18px; margin-top:28px;}
-.uv32-share .uv32-share-action {display:inline-flex; box-sizing:border-box; align-items:center; min-height:44px; padding:8px 16px; border:1px solid #174761; border-radius:5px; background:#174761; color:white; font:inherit; cursor:pointer; text-decoration:none;}
-.uv32-share button.uv32-share-action {background:white; color:#174761;}
-.uv32-share .uv32-share-action:hover {text-decoration:underline;}
-.uv32-share input {box-sizing:border-box; width:100%; padding:8px; font:inherit;}
-.uv32-share [hidden] {display:none;}
-</style>
-<script>
-(function () {
-  const button = document.getElementById('uv32-copy');
-  const address = document.getElementById('uv32-url');
-  const status = document.getElementById('uv32-status');
-  button.hidden = false;
-  button.addEventListener('click', async function () {
-    try {
-      await navigator.clipboard.writeText(address.value);
-      address.hidden = true;
-      status.textContent = 'Link copied.';
-    } catch {
-      address.hidden = false;
-      address.focus();
-      address.select();
-      status.textContent = 'Copy the selected link to share this post.';
-    }
-  });
-}());
-</script>
+{% include k4rjm-share.html %}
 
