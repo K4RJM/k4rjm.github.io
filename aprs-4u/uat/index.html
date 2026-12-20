@@ -508,7 +508,7 @@ dialog::backdrop{background:#040d1c88;backdrop-filter:blur(3px)}
 <body>
 <header>
   <div class="brand"><span aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Ham-<b>Rx</b></div>
-  <div class="product">APRS-4U</div><span class="version" title="APRS-4U 0.8 · Build 112">Public beta 0.8</span>
+  <div class="product">APRS-4U</div><span class="version" title="APRS-4U 0.8 · Build 113">Public beta 0.8</span>
   <label class="picker"><span data-icon="radio"></span><select id="radio" aria-label="Radio model" autocomplete="off">
     <option value="uv32">Baofeng UV-32</option>
     <option value="d890">AnyTone D890UV</option>
@@ -870,6 +870,7 @@ function model(events,me,internetID=''){
     const k=key(e.src,e.to,e.id),prev=seen.get(k);
     if(e.id&&prev&&prev.text===e.text&&e.dir===prev.dir&&e.at>=prev.at&&e.at-prev.at<3600000){
       prev.copies++;prev.updated=e.at;
+      if(out && e.sentBy)prev.sentBy=e.sentBy;
       if((prev.route||'radio')!==(e.route||'radio'))prev.both=true;
       continue;
     }
@@ -1632,11 +1633,11 @@ function radioPanel(){
   else if(returningUSB)hint='Plug the same cable back in to resume.';
   else if(conn&&!sessionFrames){
     hint=on890()?'Check BT KISS TNC and analog APRS reception on the D890UV.':
-      ble?'Menu → 7 → 1 should show BT KISS. On 1.1.111 or later press 2 to select Bluetooth. BT waiting means the radio is waiting for the link.':
+      ble?'Check Bluetooth under Menu → 7 → 1. On 1.1.111 or later press 2 to select Bluetooth. BT waiting means the radio is waiting for the link.':
           'Keep APRS open on the UV-32. On 1.1.111 or later open Menu → 7 → 1, then press 1 for USB.';
   }else if(!conn&&!connecting)hint=s.start?'Session stopped. Reconnect to start a new session.':
     on890()?'Choose Bluetooth to listen on the D890UV.':'Connect over USB or Bluetooth to monitor packets from your radio.';
-  if(conn&&s.checkTX)hint+=' To send again, confirm RX + TX on the radio.';
+  if(conn&&s.checkTX)hint+=' Check the selected link before sending again.';
   const stream=!conn?'':sessionFrames?'KISS data received':sessionBytes?'Bytes received · No valid frame yet':'Waiting for first KISS packet';
   const field=(label,id,value,sub)=>`<div><dt>${label}</dt><dd id="${id}">${value}</dd><small>${sub}</small></div>`;
   const summary=s.start||conn||wait?`<dl>
@@ -1654,7 +1655,7 @@ function radioPanel(){
     ${summary}
     <div class="radioBottom">
       <div>${hint?'<p>'+hint.trim()+'</p>':''}${gap}</div>
-      ${conn&&!on890()?'<div>'+button('homeVersion','radio','Check Classic at Home','link','',writing)+(['1.1.110','1.1.111','1.1.112'].includes(classicVersion)?button('homeHealth','download','Save diagnostics at Home','link','',writing):'')+'</div>':''}
+      ${conn&&!on890()?'<div>'+button('homeVersion','radio','Check Classic at Home','link','',writing)+(['1.1.110','1.1.111','1.1.112','1.1.113'].includes(classicVersion)?button('homeHealth','download','Save diagnostics at Home','link','',writing):'')+'</div>':''}
       ${s.log.length?button('linkLog','download','Save link log','link'):''}
     </div>
   </section>`;
@@ -1990,7 +1991,7 @@ function setupRequest(owner,command){
      clearTimeout(q.timeout);setupWait=null;
      if(err)reject(err);else resolve(value);
    }};
-   q.timeout=setTimeout(()=>q.end(Error('No setup response. Classic 1.1.112 must be on Home.')),4500);
+   q.timeout=setTimeout(()=>q.end(Error('No setup response. Return to Home on Classic 1.1.112 or newer.')),4500);
    Promise.resolve().then(()=>owner.write(new TextEncoder().encode(command+'\n'))).catch(err=>q.end(err));
  });
 }
@@ -1999,11 +2000,11 @@ function setupInfo(a){return esc(setupCall(a)||'No callsign')+' · '+presets[a[8
 function freqStatus(){return readSettings?.owner===conn?'Last read · '+presets[readSettings.data[8]]+' MHz':'Frequency unverified'}
 function setupDialog(){
  const ok=readSettings?.owner===conn, v=ok?readSettings.data:null;
- modal('UV-32 · Radio setup','<p>Connect by USB or Bluetooth and leave Classic 1.1.112 at <b>Home</b>. On the radio, use Menu → 7 → 7 → 7 for frequency.</p>'+
+ modal('UV-32 · Radio setup','<p>Connect by USB or Bluetooth and leave Classic 1.1.112 or newer at <b>Home</b>. On the radio, use Menu → 7 → 7 → 7 for frequency.</p>'+
  (v?'<div class="setupCompare"><small>Radio · last read</small><strong>'+setupInfo(v)+'</strong><small>APRS-4U · radio identity</small><strong>'+esc(me||'Unset')+'</strong></div>'+
  '<label>Callsign and SSID<input id="radioCall" maxlength="9" value="'+esc(me||setupCall(v))+'"></label>'+
  '<label>Local APRS frequency<select id="radioFreq">'+presets.map((f,j)=>'<option value="'+j+'" '+(j===v[8]?'selected':'')+'>'+f+' MHz</option>').join('')+'</select></label>'+
- '<label>Beacon interval in minutes<input id="radioMins" type="number" min="1" max="60" value="'+v[7]+'"></label><p>Check your local frequency before transmitting. Writing switches automatic beacons off. Your Internet login stays separate.</p>':'<p>Read first to compare settings. Nothing is sent on the air.</p>'),
+ '<label>Beacon interval in minutes<input id="radioMins" type="number" min="1" max="60" value="'+v[7]+'"></label><p>Check your local frequency before transmitting. On Classic 1.1.113, changing only the interval keeps your beacon mode. Changing the callsign, SSID or frequency switches to Manual. Your Internet login stays separate.</p>':'<p>Read first to compare settings. Nothing is sent on the air.</p>'),
  cancel()+button('setupRead','','Read radio',v?'':'primary','',!conn||writing||!!homeProbe)+(v?button('setupReview','','Review changes','primary'):''));
 }
 function setupReview(){
@@ -2014,7 +2015,7 @@ function setupReview(){
  if(!/[A-Z]/.test(base)||!/[0-9]/.test(base)||!Number.isInteger(mins)||mins<1||mins>60||!presets[index])throw Error('Check the callsign, frequency and interval.');
  const data=[...base.padEnd(6,'\0')].map(x=>x.charCodeAt(0)).concat(Number(id||0),mins,index);
  const match=setupCode(data)===setupCode(previous.data);
- modal('Confirm APRS setup','<div class="setupCompare"><small>Radio now</small><b>'+setupInfo(previous.data)+'</b><small>After confirmation</small><b>'+setupInfo(data)+'</b></div><p>'+(match?'Radio settings match. Update only the APRS-4U radio identity.':'Write these settings to the UV-32 and use this callsign in APRS-4U. Automatic beacons will turn off.')+'</p>',
+ modal('Confirm APRS setup','<div class="setupCompare"><small>Radio now</small><b>'+setupInfo(previous.data)+'</b><small>After confirmation</small><b>'+setupInfo(data)+'</b></div><p>'+(match?'Radio settings match. Update only the APRS-4U radio identity.':'Write these settings to the UV-32 and use this callsign in APRS-4U. '+(data.every((x,i)=>i===7||x===previous.data[i])?'Classic 1.1.113 keeps the current beacon mode.':'Automatic beacons will turn off.'))+'</p>',
  cancel()+button('setupApply','',match?'Use radio identity':'Write and verify','primary'));
  $('dialog').querySelector('[data-action=setupApply]').applySetup={previous,data,match};
 }
@@ -2171,7 +2172,7 @@ function receiveHome(bytes){
     if(match){
       classicVersion=match[1];stopProbe();
       linkEvent('Classic '+classicVersion+' answered at Home');
-      note('Classic '+classicVersion+' answered. Open Menu → 7 → 1. '+(['1.1.111','1.1.112'].includes(classicVersion)?'Press '+(transport==='bt'?'2 for Bluetooth':'1 for USB')+' or # to cycle links. Switching disables host TX. ':transport==='bt'?'Look for BT KISS. ':'')+'Weather is under Menu → 7 → 5.');
+      note('Classic '+classicVersion+' answered. Open Menu → 7 → 1. '+(['1.1.111','1.1.112','1.1.113'].includes(classicVersion)?'Press '+(transport==='bt'?'2 for Bluetooth':'1 for USB')+' or # to cycle links. '+(classicVersion==='1.1.113'?'RX and TX stay available in APRS. ':'Check the TX setting on older firmware. '):transport==='bt'?'Look for BT KISS. ':'')+'Weather is under Menu → 7 → 5.');
       refresh();
     }
   }else if(q.data.length>=90){
@@ -2194,7 +2195,7 @@ function receiveHome(bytes){
       }
     }
     report.version=classicVersion;
-    if(['1.1.111','1.1.112'].includes(classicVersion))report.gapBursts=report.gaps;
+    if(['1.1.111','1.1.112','1.1.113'].includes(classicVersion))report.gapBursts=report.gaps;
     downloadText('UV32_diagnostics_',[JSON.stringify(report,null,2)]);
     note('Saved local diagnostics. '+(report.aprsSnapshot&&report.gapBursts!=null?'Last APRS session · '+report.goodFrames+' valid · '+report.gapBursts+' bursts with gaps out of '+report.bursts+'. ':'')+'Open Menu → 7 for APRS again.');
   }
@@ -2215,7 +2216,9 @@ function connectionStats(){
   const out=$('traffic');
   if(out)out.textContent=(radioRun.resumed?'Since reconnect\n':'')+sessionBytes.toLocaleString()+' bytes · '+sessionFrames+' KISS '+(sessionFrames===1?'frame':'frames');
 }
+let awaitingReport=null;
 function note(s=''){
+  awaitingReport=null;
   $('notice').firstElementChild.textContent=s;$('notice').hidden=!s;
 }
 function updateTheme(){
@@ -2229,7 +2232,11 @@ const txLinks=new WeakMap();
 function radioSent(p,sentBy,link){
   const recentTX=sentBy==='host' && events.findLast(e=>e.dir==='TX'&&!e.sentBy&&txLinks.get(e)===link&&
     e.src===p.src&&e.path===p.path&&e.info===p.info&&Date.now()-e.at<30000);
-  if(recentTX){recentTX.sentBy=sentBy;preserve();refresh()}
+  if(recentTX){
+    recentTX.sentBy=sentBy;
+    if(awaitingReport===recentTX)note(recentTX.type==='Message'?'UV-32 reported sending message #'+recentTX.id+'. Waiting for the recipient’s ACK.':'UV-32 reported sending the packet.');
+    preserve();refresh()
+  }
   else add({...p,sentBy},'TX');
   linkEvent('UV-32 reported a completed transmission');
 }
@@ -2248,6 +2255,7 @@ function add(p,dir='RX'){
     const matched=modelNow.threads.get(e.src)?.findLast(x=>x.dir==='TX'&&x.src===e.to&&x.id===(e.replyAck||e.id)&&x.confirmedAt===e.at);
     if(matched)note(e.src+(matched.confirmed==='Rejected'?' rejected':' acknowledged')+' message #'+matched.id+(e.via?' via '+e.via.join(' / '):'')+'.');
   }
+  return e;
 }
 function go(next,who=''){
   if(page==='map'&&next!=='map')geoState().back='';
@@ -2359,14 +2367,14 @@ function messages(){
         tools=button('ack','check',wrongID?'ACK requires '+esc(e.to):(e.ackSent?'ACK again via ':'Acknowledge via ')+selected,'link',idx,!enabled||wrongID);
       }
     }
-    const status=tx?e.confirmed||(e.route==='internet'?'To APRS-IS · Unconfirmed':'To radio · Unconfirmed'):e.ackSent?'ACK sent to '+(e.ackRoute==='internet'?'APRS-IS':'radio'):'Received';
+    const status=tx?e.confirmed||(e.sentBy?(e.copies>1?'Radio sent at least once · No ACK':'Radio sent · No ACK'):e.route==='internet'?'To APRS-IS · Unconfirmed':'To radio · Unconfirmed TX'):e.ackSent?'ACK sent to '+(e.ackRoute==='internet'?'APRS-IS':'radio'):'Received';
     return '<article class="bubble '+(tx?'sent':'')+'"><div class="meta">'+(tx?esc(e.src):button('path','',esc(peer),'sender link',peer))+' · '+full(e.at)+(showRoute(e)?' · '+packetSource(e)+(tx?'':' → '+esc(e.to)):'')+'</div><p>'+esc(e.text)+'</p><div class="receipt '+(status==='Acknowledged'?'good':status==='Rejected'?'bad':'')+'">'+(status==='Acknowledged'?icon('check'):'')+esc(status)+viaLabel(tx?e.confirmedVia:e.via)+(tx&&e.confirmedRoute&&showRoute(e)?' · '+routeName(e.confirmedRoute):'')+(e.id?' · #'+esc(e.id):'')+(e.copies>1?' · ×'+e.copies:'')+tools+'</div></article>';
   }).join('');
   const draft=drafts.get(peer)||'';
   const compose=mode?'<div class="tip">Read-only session. Exit to send from your radio.</div>':
    replyClosed?'<div class="replyBar">'+button('reply','message','Reply','primary')+'</div>':
    '<form id="composer"><label for="text">Message to '+esc(peer)+'</label><div class="line"><input id="text" value="'+esc(draft)+'" placeholder="Type a public APRS message" maxlength="67" required autocomplete="off">'+
-   button('discard','','Cancel','','',writing)+'<button type="submit" class="primary" '+(!canSend(sendRoute)||peer===activeID()?'disabled':'')+'>'+icon('send')+'Review · '+routeName(sendRoute)+'</button></div><small id="length">'+draft.length+' / 67</small>'+(onlineMode()?routeInfo():'<small>'+(conn?(on890()?'Direct · Check frequency on D890UV':'Direct · 144.390 MHz · Review before sending'):'Connect your radio to send.')+'</small>')+'</form>';
+   button('discard','','Cancel','','',writing)+'<button type="submit" class="primary" '+(!canSend(sendRoute)||peer===activeID()?'disabled':'')+'>'+icon('send')+'Review · '+routeName(sendRoute)+'</button></div><small id="length">'+draft.length+' / 67</small>'+(onlineMode()?routeInfo():'<small>'+(conn?(on890()?'Direct · Check frequency on D890UV':'Direct · '+esc(freqStatus())+' · Review before sending'):'Connect your radio to send.')+'</small>')+'</form>';
   return '<div class="threads"><div class="contacts">'+contacts+'</div><div class="thread"><div class="rowhead"><h2>'+button('path','map',esc(peer),'callMap link',peer)+'</h2>'+button('forStation','log','Packets','link',peer)+'</div><div class="bubbles">'+(body||empty('message','Start a conversation','Your messages to '+esc(peer)+' will appear here.'))+'</div>'+compose+'</div></div>';
 }
 function isRFCall(v){try{return station(v)===v}catch{return false}}
@@ -2459,11 +2467,11 @@ if(/\/uat\/(?:index\.html)?$/.test(location.pathname)){
   document.querySelector('.version').textContent='UAT · 0.8';
   document.title='APRS-4U 0.8 UAT · Ham-Rx';
 }
-const betaInfo = '<h4>APRS-4U 0.8 public beta</h4><p>Build 112 · Profiles can save your settings, packet history and connection logs to a file.</p><p>Try Explore demo without a radio. Bluetooth is experimental. For feedback, include your browser, radio, firmware, connection type and steps to reproduce the issue. Leave out passcodes, coordinates and private details.</p><p><a href="https://www.facebook.com/HamRx.Bluetooth.Radio.Programmer/" target="_blank" rel="noopener noreferrer">Send feedback to Ham-Rx ↗</a> · <a href="./LICENSE.txt" target="_blank" rel="noopener noreferrer">GPL v3 or later</a></p>';
+const betaInfo = '<h4>APRS-4U 0.8 public beta</h4><p>Build 113 · Profiles can save your settings, packet history and connection logs to a file.</p><p>Try Explore demo without a radio. Bluetooth is experimental. For feedback, include your browser, radio, firmware, connection type and steps to reproduce the issue. Leave out passcodes, coordinates and private details.</p><p><a href="https://www.facebook.com/HamRx.Bluetooth.Radio.Programmer/" target="_blank" rel="noopener noreferrer">Send feedback to Ham-Rx ↗</a> · <a href="./LICENSE.txt" target="_blank" rel="noopener noreferrer">GPL v3 or later</a></p>';
 function help(){
   if(onlineMode())return modal('Internet and Hybrid','<h4>Connect Internet</h4><p>Enter your own callsign and SSID. Leave the passcode blank for listening. Sending requires a verified APRS-IS connection. Use a separate SSID from your active radio to keep replies distinct.</p>'+passHelp+'<h4>Find stations</h4><p>Follow exact callsigns, choose a city, or enter a center and radius. The list and map update as packets arrive.</p><h4>Sending</h4><p>Send via applies to new messages, retries and acknowledgments. Switching routes creates a new message number and leaves the original attempt in the log. Use the receiving callsign and SSID for an ACK. APRS-4U never forwards packets between connections. Internet messages can still reach radio through other gateways.</p><p>All APRS traffic is public. Only a matching receipt confirms acknowledgment.</p>'+betaInfo,button('cancel','','Close','primary'));
   if(on890())return modal('D890UV quick start',d890Guide+messageGuide+'<h4>Check reception</h4><p>The connection counter shows incoming bytes and valid KISS frames for this session. A port can open without receiving any packets. Check for the first incoming station in the packet log.</p><h4>Messaging</h4><p>Set the D890UV APRS callsign and SSID under Settings. Verify the radio frequency before sending. Messages are public and direct. Only a matching acknowledgment confirms receipt. No automatic retry or acknowledgment is sent.</p><p>Disconnect before switching models. The two radios keep separate conversations.</p>'+betaInfo,button('cancel','','Close','primary'));
-  modal('UV-32 quick start',messageGuide+'<h4>Radio setup</h4><p>On UV-32 firmware 1.1.112, return to Home and choose Radio setup here. Read and review the callsign, frequency and interval before saving. You can also choose the frequency on the radio under Menu → 7 → 7 → 7.</p><h4>Incoming and outgoing</h4><p>RX shows received packets. TX includes handoffs. With UV-32 firmware 1.1.112, the radio reports completed transmissions while connected, including beacons and messages. Radio sent confirms local transmission. A matching acknowledgment confirms the recipient replied. Weather reports count as received only when they arrive over the selected link.</p><h4>USB cable</h4><p>Use desktop Chrome or Edge. Close the flasher, programmer and any other console. On the UV-32, open <b>Menu → 7 (APRS)</b>. Select <b>Connect USB</b> here and choose the programming port. You can browse APRS on the radio while listening. On 1.1.32 and 1.1.33, stay on <b>APRS → Settings → KISS TNC</b> instead. If a cable drops, this tab will try to reopen the same port when it returns. If the browser treats it as a new port, choose Connect USB again. Packets missed while disconnected are not replayed.</p><h4>Bluetooth · Experimental</h4><p>Enable Bluetooth and return to Home. Select <b>Bluetooth</b> here and choose the UV-32. Wait for the Classic version, then open <b>Menu → 7 → 1 (KISS TNC)</b> and look for <b>BT KISS</b>. If your KISS screen offers link selection, press <b>#</b> in KISS TNC to cycle links or choose <b>1 USB · 2 Bluetooth · 3 Auto</b>. After switching, the radio is in Receive only. To send, stay on KISS TNC and press OK to enable RX + TX. On firmware 1.1.110 through 1.1.112, Back returns to APRS and 5 opens Weather. Stay within APRS to keep receiving. Auto-reconnect uses the same radio while this tab is open. It retries after 2, 5, 10, 20 and 30 seconds. Stop reconnect cancels it. If the radio leaves KISS, press 1 in APRS again. The status panel counts only radio data and includes gaps in session time. Bluetooth verification alone cannot confirm reception. Save link log downloads the last 500 connection events for this session. Use Export log for packets.</p><h4>Messaging</h4><p>Set the exact station address. To send from the PC, press <b>1</b> on the main APRS screen and press <b>OK</b> on the KISS screen to enable <b>RX + TX</b>. Use New message and review before transmitting. Messages are public and direct. A port write alone cannot confirm a transmission. Check Sent and Dropped on the radio.</p><p>A matching ACK confirms receipt. A written reply appears as a separate message. Acknowledgments and retries are manual. No automatic transmissions.</p><h4>Listening</h4><p>No GPS fix is needed. On USB, Back from KISS stops PC transmit access and keeps reception running in APRS. Bluetooth needs the KISS screen. Disconnect here and exit APRS before programming. Opening the KISS controls turns off automatic beaconing. Re-enable it on the radio if needed.</p><p>History shows the last 3,000 entries. File replay uses the time of import. Radio mode works offline. Internet and Hybrid use APRS-IS only after you connect.</p>'+betaInfo,button('cancel','','Close','primary'));
+  modal('UV-32 quick start',messageGuide+'<h4>Radio setup</h4><p>On UV-32 firmware 1.1.112 or later, return to Home and choose Radio setup here. Read and review the callsign, frequency and interval before saving. You can also choose the frequency on the radio under Menu → 7 → 7 → 7.</p><p>On Classic 1.1.113, Automatic beacons keep running in KISS. Entering APRS starts a full interval. In APRS Settings, press 3 then OK to switch between Automatic and Manual, or 5 then OK to cycle power. Check for duplicate beacon schedules if you use another app.</p><h4>Incoming and outgoing</h4><p>RX shows received packets. TX includes handoffs. With UV-32 firmware 1.1.112 or later, the radio reports completed transmissions while connected, including beacons and messages. Radio sent confirms local transmission. A matching acknowledgment confirms the recipient replied. Weather reports count as received only when they arrive over the selected link.</p><h4>USB cable</h4><p>Use desktop Chrome or Edge. Close the flasher, programmer and any other console. On the UV-32, open <b>Menu → 7 (APRS)</b>. Select <b>Connect USB</b> here and choose the programming port. You can browse APRS on the radio while listening. On 1.1.32 and 1.1.33, stay on <b>APRS → Settings → KISS TNC</b> instead. If a cable drops, this tab will try to reopen the same port when it returns. If the browser treats it as a new port, choose Connect USB again. Packets missed while disconnected are not replayed.</p><h4>Bluetooth · Experimental</h4><p>Enable Bluetooth and return to Home. Select <b>Bluetooth</b> here and choose the UV-32. Wait for the Classic version, then open <b>Menu → 7 → 1 (KISS TNC)</b> and check the Bluetooth link. If your KISS screen offers link selection, press <b>#</b> in KISS TNC to cycle links or choose <b>1 USB · 2 Bluetooth · 3 Auto</b>. Classic 1.1.113 keeps RX and TX available on every APRS page. Press <b>7</b> from KISS for Settings, then <b>6</b> to return. Switching links discards unfinished packets. Auto-reconnect uses the same radio while this tab is open. It retries after 2, 5, 10, 20 and 30 seconds. Stop reconnect cancels it. The status panel counts only radio data and includes gaps in session time. Bluetooth verification alone cannot confirm reception. Save link log downloads the last 500 connection events for this session. Use Export log for packets.</p><h4>Messaging</h4><p>Set the exact station address. On 1.1.113, open APRS and select your link under <b>1 KISS</b>. Check the displayed power and callsign. On 1.1.112 and earlier, stay on KISS and press OK if it says Receive only. Use New message and review before transmitting. Messages are public and direct. A port write alone cannot confirm a transmission. Check Sent and Dropped on the radio.</p><p>A matching ACK confirms receipt. A written reply appears as a separate message. Acknowledgments and retries are manual. No automatic transmissions.</p><h4>Listening</h4><p>No GPS fix is needed. On 1.1.113, leaving KISS keeps the link active. Exit APRS or disconnect the app to stop PC access. Disconnect here and exit APRS before programming. Opening the KISS controls turns off automatic beaconing. Re-enable it on the radio if needed.</p><p>History shows the last 3,000 entries. File replay uses the time of import. Radio mode works offline. Internet and Hybrid use APRS-IS only after you connect.</p>'+betaInfo,button('cancel','','Close','primary'));
 }
 function packetDetail(e){
   if(!e)return;
@@ -2498,11 +2506,11 @@ function reviewPacket(kind,old){
   const packet=outbound(from,to,old?old.text:$('text').value,id,ack,ack?old.ackSuffix:'');
   const verifyTX=route==='radio'&&radioRun.checkTX;
   review={packet,kind,to,route,link:connectionFor(route),verifyTX};
-  const check=route==='internet'?'<p class="reviewInternet">'+icon('globe')+' Internet · APRS-IS</p><p>This public message may reach a radio through a gateway. Only a matching acknowledgment confirms receipt.</p>':on890()?'<p>D890UV · Direct · Bluetooth serial</p><p>This transmission is public. Check the D890UV frequency, BT KISS TNC mode and station address <b>'+esc(me)+'</b> before sending.</p>':'<p>144.390 MHz · Direct · '+(transport==='bt'?'Bluetooth':'USB')+'</p><p>This transmission is public. In APRS, press <b>1</b> for KISS. If it shows Receive only, press <b>OK</b>. Confirm the UV-32 shows <b>RX + TX</b> and <b>'+esc(me)+'</b>. Check Sent or Dropped on the radio after sending.</p>';
+  const check=route==='internet'?'<p class="reviewInternet">'+icon('globe')+' Internet · APRS-IS</p><p>This public message may reach a radio through a gateway. Only a matching acknowledgment confirms receipt.</p>':on890()?'<p>D890UV · Direct · Bluetooth serial</p><p>This transmission is public. Check the D890UV frequency, BT KISS TNC mode and station address <b>'+esc(me)+'</b> before sending.</p>':'<p>'+esc(freqStatus())+' · Direct · '+(transport==='bt'?'Bluetooth':'USB')+'</p><p>This transmission is public. Check the radio frequency, power and station address <b>'+esc(me)+'</b>. On 1.1.113, RX and TX stay available throughout APRS. Open APRS → 1 to check the link.</p>';
   const changed=reroute?'<p class="newAttempt">New message number. The previous attempt from '+esc(old.src)+' via '+routeName(old.route)+' (#'+esc(old.id)+') may already have arrived.</p>':'';
   modal((ack?'Review acknowledgment':reroute?'Review resend':old?'Review retry':'Review message')+' · '+routeName(route),
    '<h4>'+esc(from)+' → '+esc(to)+' · #'+esc(id)+'</h4><p class="copy">'+esc(ack?'ack'+id+(old.ackSuffix||''):old?old.text:$('text').value)+'</p>'+changed+check+
-   (verifyTX?'<label class="tick"><input type="checkbox" id="txChecked">I confirmed RX + TX on the UV-32 after reconnecting.</label>':''),
+   (verifyTX?'<label class="tick"><input type="checkbox" id="txChecked">I checked the radio and link after reconnecting.</label>':''),
    cancel()+button('confirm',route==='internet'?'globe':'radio',(ack?'Send ACK via ':'Send via ')+routeName(route),'primary','',verifyTX));
 }
 async function send(){
@@ -2521,8 +2529,9 @@ async function send(){
     if(link!==connectionFor(request.route))throw Error('Connection changed. Transmission unconfirmed.');
     if(request.kind==='new'&&drafts.get(request.to)===parse(packet.info).text)drafts.delete(request.to);
     if(request.verifyTX)radioRun.checkTX=false;
-    add(packet,'TX');
-    note(web?(request.kind==='ack'?'Acknowledgment submitted to APRS-IS.':'Submitted to the Internet connection. Waiting for a matching acknowledgment.'):on890()?'Written to the D890UV Bluetooth port. On-air delivery unconfirmed.':'Handed to the radio. Check Sent or Dropped on the UV-32.');
+    const entry=add(packet,'TX');
+    note(web?(request.kind==='ack'?'Acknowledgment submitted to APRS-IS.':'Submitted to the Internet connection. Waiting for a matching acknowledgment.'):on890()?'Written to the D890UV Bluetooth port. On-air delivery unconfirmed.':'Written to the UV-32 link. Transmission unconfirmed. Check Sent and Dropped on the radio.');
+    if(!web&&!on890())awaitingReport=entry;
   }catch(e){note(e.message+' Check the log before retrying.')}
   finally{writing=false;refresh()}
 }
@@ -2584,7 +2593,7 @@ async function connect(method,previous=null,retry=null){
     // A later drop starts a new retry cycle, even after the fifth attempt.
     returningBT=null;retry=null;conn=link;radioOpened(!!previous);
     if(method==='bt'&&!sessionFrames){
-      listenNotice=previous?'Bluetooth restored. Menu → 7 → 1 should show BT KISS.':'Bluetooth module connected. Checking Classic at Home…';
+      listenNotice=previous?'Bluetooth restored. Check the Bluetooth link under Menu → 7 → 1.':'Bluetooth module connected. Checking Classic at Home…';
       if(!previous)setTimeout(()=>{
         if(token===generation && conn===link && !sessionFrames && !writing)homeCheck(false);
       },1100);
@@ -2661,7 +2670,7 @@ const handlers={
   stopUSB:()=>{forgetUSB();note('');refresh()},
   spp:pair890,rfcomm:()=>connect('spp'),mapped:()=>connect('com'),
   page:k=>go(k),usb:()=>connect('usb'),bt:()=>modal('Bluetooth · UV-32 Classic',
-    '<p>Turn on Bluetooth. Keep the UV-32 on <b>Home</b> for the automatic read-only Classic version check.</p><p>After pairing, open <b>APRS → 1 · KISS TNC</b> and look for <b>BT KISS</b>. On 1.1.111 or later press <b>2</b> for Bluetooth. You can then browse Weather or other APRS pages.</p>'+
+    '<p>Turn on Bluetooth. Keep the UV-32 on <b>Home</b> for the automatic read-only Classic version check.</p><p>After pairing, open <b>APRS → 1 · KISS TNC</b> and check the Bluetooth link. On 1.1.111 or later press <b>2</b> for Bluetooth. You can then browse Weather or other APRS pages.</p>'+
     autoOption('pairAuto')+'<p>If the link drops, this tab will try the same UV-32 up to five times when enabled. You may need to reopen KISS. Messages are never resent automatically.</p>',
     cancel()+button('pair','bt','Choose UV-32','primary')),
   pair:()=>{autoBT=$('pairAuto').checked;storeLocal('.autoBT',autoBT);return connect('bt')},
