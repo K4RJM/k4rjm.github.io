@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src wss://ametx.com:8888; img-src data: https://tile.openstreetmap.org; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src wss://ametx.com:8888; img-src data: https://tile.openstreetmap.org; style-src 'unsafe-inline'; script-src 'unsafe-inline'; worker-src blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
-<title>APRS-4U 0.8 Public Beta · Ham-Rx</title>
+<title>APRS-4U 0.8 UAT · Ham-Rx</title>
 <meta name="description" content="Try Ham-Rx APRS-4U. Explore sample traffic, connect a KISS radio or use APRS-IS for messages, station maps and weather reports.">
 <link rel="license" href="./LICENSE.txt">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='8' fill='%23141f2b'/%3E%3Cpath d='M6 15v6m6-11v16m6-21v26m6-21v16m6-11v6' stroke='%23388dff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
@@ -335,6 +335,10 @@ dialog::backdrop{background:#040d1c88;backdrop-filter:blur(3px)}
 }
 @media(max-width:640px){.recent{grid-template-columns:55px 20px 1fr auto;gap:6px}}
 
+.reportText{overflow-wrap:anywhere;white-space:pre-wrap}
+
+.lossWarning{display:block;color:var(--gold);font:600 .9rem/1.4 system-ui;margin:.35rem 0}.station details summary{cursor:pointer;color:var(--blue)}.packet code:has(.lossWarning){white-space:normal;overflow-wrap:anywhere}
+
 .bubble .sender.link{display:inline;font-size:inherit;padding:0;font-weight:650}
 .rowhead h2 .callMap.link{font-weight:650;font-size:16px;gap:7px}
 .sender:hover,.callMap:hover{text-decoration:underline}
@@ -508,7 +512,7 @@ dialog::backdrop{background:#040d1c88;backdrop-filter:blur(3px)}
 <body>
 <header>
   <div class="brand"><span aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Ham-<b>Rx</b></div>
-  <div class="product">APRS-4U</div><span class="version" title="APRS-4U 0.8 · Build 114">Public beta 0.8</span>
+  <div class="product">APRS-4U</div><span class="version" title="APRS-4U 0.8 · Classic 1.1.121">UAT · 0.8 · 121</span>
   <label class="picker"><span data-icon="radio"></span><select id="radio" aria-label="Radio model" autocomplete="off">
     <option value="uv32">Baofeng UV-32</option>
     <option value="d890">AnyTone D890UV</option>
@@ -726,13 +730,49 @@ function unpack(raw){
   if(calls.length<2||!(raw[i-1]&1)||raw[i]!==3||raw[i+1]!==240)return;
   return {src:calls[1],path:[calls[0],...calls.slice(2)].join(','),info:new TextDecoder().decode(Uint8Array.from(raw.slice(i+2)))};
 }
-function decoder(accept,onSent,onAudio){
+// Diagnostic frames cannot enter the station, weather, message or ACK models.
+// Keep the unescaped AX.25 bytes. Never treat KISS hardware commands as RF.
+function partialPacket(bytes,reason='Damaged AX.25 header'){
+  const raw=Array.from(bytes);
+  if(!raw.length||raw.length>330)return;
+  const marker=raw.findIndex((v,i)=>v===3&&raw[i+1]===240);
+  // Keep checksum bytes in diagnostics, outside the readable payload.
+  const end=reason==='Checksum mismatch'&&raw.length>=2?raw.length-2:raw.length;
+  const body=raw.slice(marker>=0?marker+2:0,end);
+  const parts=String.fromCharCode(...body).match(/[ -~]{2,}/g)||[];
+  const text=parts.join(' … ').trim();
+  const hex=raw.map(v=>v.toString(16).padStart(2,'0')).join(' ');
+  // Deliberately keep any recognizable fields in the *preview* only.
+  let src='UNKNOWN';
+  if(raw.length>=14){
+    const addr=raw.slice(7,13),name=String.fromCharCode(...addr.map(c=>c>>1));
+    if(addr.every(c=>!(c&1))&&/^[A-Z0-9]+ *$/.test(name)&&(raw[13]&96)===96){
+      const id=raw[13]>>1&15;src=name.trim()+(id?'-'+id:'');
+    }
+  }
+  // Decode only intact fields. Never close a gap by joining digit runs.
+  const bodyText=String.fromCharCode(...body).replace(/[^ -~]/g,' ');
+  const hint=bodyText.match(/[!=]\d{4}\.\d\d[NS].\d{5}\.\d\d[EW].*/);
+  const guess=hint?parse(hint[0]):null;
+  const markerWX=bodyText.match(/_(?:\d{8})?(?=(?:[c\d.]|[gsthbrpP]))/);
+  const fields=bodyText.match(/(?:t(?:\d{3}|-\d\d)|h\d{2}|b\d{5}|[gsrpP]\d{3})(?!\d)/g)||[];
+  const wx=weather(markerWX?bodyText.slice(markerWX.index+markerWX[0].length):bodyText);
+  const possibleWX=(markerWX||fields.length>=2||/(?:^|\s)(?:t(?:\d{3}|-\d\d)|h\d{2}|b\d{5})(?:\s|$)/.test(bodyText))&&Object.keys(wx).length?wx:null;
+  const preview=[guess?.pos&&coords(guess.pos),possibleWX&&metrics(wx).map(v=>v.join(' ')).join(' · ')].filter(Boolean).join(' · ');
+  return {src,path:'PARTIAL',info:text||'(no readable text)',partial:reason,hex,preview,possibleWX};
+}
+function decoder(accept,onSent,onAudio,onPartial){
   // Only live UV-32 sessions request TX reports. Never present KISS hardware
   // events as received data in replays, D890UV sessions or the station list.
   let row=null,quote=false;
-  return data=>{for(let c of data){
+  const emit=(reason,bytes)=>{if(onPartial){const p=partialPacket(bytes,reason);if(p)onPartial(p)}};
+  function feed(data){for(let c of data){
     if(c===192){
-      if(row?.[0]===0&&!quote){const packet=unpack(row.slice(1));if(packet)accept(packet)}
+      if(row?.[0]===0){
+        const bytes=row.slice(1),packet=!quote&&unpack(bytes);
+        if(packet)accept(packet);
+        else if(bytes.length)emit(quote?'Truncated escape':'Damaged or unsupported AX.25 header',bytes);
+      }
       if(onAudio&&!quote&&row?.length===18&&row[0]===6&&row[1]===72&&row[2]===65&&
          row[3]<128&&row.every(v=>v<169))onAudio(row);
       if(onSent&&!quote&&row?.[0]===6&&row[1]===72&&row[2]===82&&[1,2].includes(row[3])){
@@ -742,10 +782,12 @@ function decoder(accept,onSent,onAudio){
       row=[];quote=false;continue;
     }
     if(!row)continue;
-    if(quote){quote=false;if(c!==220&&c!==221){row=null;continue}c=c===220?192:219}
+    if(quote){quote=false;if(c!==220&&c!==221){if(row[0]===0)emit('Invalid KISS escape',row.slice(1));row=null;continue}c=c===220?192:219}
     else if(c===219){quote=true;continue}
-    if(row.length>=(row[0]===6?332:329))row=null;else row.push(c);
-  }};
+    if(row.length>=(row[0]===6?332:329)){if(row[0]===0)emit('Overlength frame (first 328 bytes)',row.slice(1));row=null}else row.push(c);
+  }}
+  feed.finish=()=>{if(row?.[0]===0&&row.length>1)emit('Truncated KISS frame',row.slice(1));row=null;quote=false};
+  return feed;
 }
 function position(payload){
   const m=payload.match(/^(\d{2})([0-5]\d\.\d\d)([NS])(.)(\d{3})([0-5]\d\.\d\d)([EW])(.)(.*)$/);
@@ -775,9 +817,13 @@ function weather(s){
 // An IGate puts the original TNC2 packet inside the on-air frame.
 // Keep both representations so the log, export and saved sessions are lossless.
 function record(p,dir='RX',at=Date.now()){
-  const outer={src:p.src,path:p.path,info:p.info,
+  if(dir==='RX'&&p.partial&&typeof p.hex==='string'&&p.hex.length<=989&&/^[\da-f]{2}(?: [\da-f]{2})*$/.test(p.hex)){
+    const reason=String(p.partial).slice(0,64);
+    return {...partialPacket(p.hex.split(' ').map(h=>parseInt(h,16)),reason),type:'Other',at,dir,audio:!!p.audio};
+  }
+  const outer={src:p.src,path:p.path,info:p.info,...(p.audio?{audio:true}:{}),
     ...(dir==='TX'&&p.route!=='internet'&&['keypad','host'].includes(p.sentBy)?{sentBy:p.sentBy}:{}),...(p.route==='internet'?{route:'internet'}:{})};
-  const plain=()=>({...outer,at,dir,...parse(p.info)});
+  const plain=()=>({...outer,at,dir,...parse(p.info,p.path)});
   if(dir!=='RX'||!p.info.startsWith('}'))return plain();
   let inner=outer;
   const via=[];
@@ -790,14 +836,46 @@ function record(p,dir='RX',at=Date.now()){
     via.push(inner.src);
     inner={src,path:m[2],info:m[3]};
   }
-  return {...inner,at,dir,outer,via,route:outer.route,...parse(inner.info)};
+  return {...inner,at,dir,outer,via,route:outer.route,...(p.audio?{audio:true}:{}),...parse(inner.info,inner.path)};
 }
 function storedPacket(e){
+  if(e.partial)return {src:'UNKNOWN',path:'PARTIAL',info:e.info,at:e.at,dir:'RX',partial:e.partial,hex:e.hex,audio:!!e.audio};
   const {src,path,info}=e.outer||e;
-  return {src,path,info,dir:e.dir,at:e.at,...(e.sentBy?{sentBy:e.sentBy}:{}),...(e.route==='internet'?{route:'internet'}:{})};
+  return {src,path,info,dir:e.dir,at:e.at,...(e.audio?{audio:true}:{}),...(e.sentBy?{sentBy:e.sentBy}:{}),...(e.route==='internet'?{route:'internet'}:{})};
 }
-function parse(info){
+// In APRS101 the ! may follow a TNC's identification string (bytes 1..40).
+// Never scan inside a message or another identified APRS field for a position.
+function prefixedFix(s){
+  if((/^:(?! )/.test(s)||/^[!=\/@_>;)'\x60$?}{<,]/.test(s)||s.startsWith('T#')))return;
+  for(let at=1;at<40&&at<s.length;at++){
+    if(s[at]!=='!')continue;
+    const payload=s.slice(at+1);
+    // Compressed symbols require an explicit TNC delimiter to avoid interpreting prose.
+    if(!/^\d{4}\./.test(payload)&&!/^: +$/.test(s.slice(0,at)))continue;
+    const pos=position(payload);
+    if(pos&&/^[\/\\A-Z0-9a-j][!-~]$/.test(pos.symbol))return pos;
+  }
+}
+function isDigi(symbol){
+  return symbol[1]==='#'||(symbol[1]==='i'&&symbol[0]!=='/');
+}
+function readable(text){
+  return text.replace(/[\x00-\x1f\x7f-\x9f]/g,c=>'\\x'+c.charCodeAt(0).toString(16).padStart(2,'0'));
+}
+function reportPosition(pos){
+  if(pos?.symbol[1]==='_')return {type:'Weather',pos,wx:weather(pos.tail)};
+  if(pos&&isDigi(pos.symbol)){
+    const phg=pos.tail.match(/^PHG(\d)(\d)(\d)([0-8])/);
+    const data=phg?[Number(phg[1])**2+' W',10*2**Number(phg[2])+' ft HAAT',phg[3]+' dB',
+      ['omnidirectional','NE','E','SE','S','SW','W','NW','N'][+phg[4]]].join(' · '):'';
+    return {type:'Digipeater',pos,detail:[data,readable(pos.tail.slice(phg?7:0).replace(/^\/\s*/,''))].filter(Boolean).join(' · ')};
+  }
+  return {type:'Position',pos};
+}
+function parse(info,path=''){
   const s=info.replace(/[\r\n]+$/g,'');
+  const legacy=prefixedFix(s);
+  if(legacy)return reportPosition(legacy);
   const addr=s.match(/^:(.{9}):(.*)$/s);
   if(addr){
     const target=addr[1].trim().toUpperCase();
@@ -817,16 +895,21 @@ function parse(info){
   if(s[0]==='_')return {type:'Weather',wx:weather(s.slice(1).replace(/^\d{8}/,''))};
   if(/^[!=/@]/.test(s)){
     const pos=position(s.slice(/^[\/@]/.test(s)?8:1));
-    if(pos?.symbol[1]==='_')return {type:'Weather',pos,wx:weather(pos.tail)};
-    return {type:'Position',pos};
+    return reportPosition(pos);
   }
+  // A node identification can arrive before the first symbol-bearing beacon.
+  if(/^(?:APN[A-Z0-9]{0,3}|BEACON|ID)(?:,|$)/.test(path)&&/\bdigi(?:peater)?\b/i.test(s))
+    return {type:'Digipeater',detail:readable(s)};
   return {type:({'>':'Status',';':'Object',')':'Item','T':'Telemetry','?':'Query','$':'GPS',"'":'Mic-E','\x60':'Mic-E','}':'Third party'})[s[0]]||'Other'};
 }
 function summary(p){
+  if(p.partial)return ['Packet loss — data may be inaccurate',p.preview,p.info].filter(Boolean).join(' · ');
   if(p.type==='Message')return 'To '+p.to+' · '+p.text;
   if(p.type==='ACK'||p.type==='Reject')return p.to+' · #'+p.id;
   if(p.type==='Weather')return metrics(p.wx).slice(0,3).map(x=>x.join(' ')).join('  ·  ')||p.info;
-  if(p.pos)return coords(p.pos);
+  if(p.type==='Digipeater')return ['Digipeater',p.pos&&coords(p.pos),p.detail].filter(Boolean).join(' · ');
+  if(p.type==='Other')return readable(p.info.replace(/[\r\n]+$/g,''))||'(empty data field)';
+  if(p.pos)return [coords(p.pos),readable(p.pos.tail||'')].filter(Boolean).join(' · ');
   return p.type==='Status'?p.info.slice(1):p.info;
 }
 function coords(pos){return pos.lat.toFixed(5)+'°, '+pos.lon.toFixed(5)+'°'}
@@ -839,10 +922,12 @@ const devices={APAT81:'AnyTone AT-D878',APAT89:'AnyTone AT-D890UV',APAT16:'AnyTo
 // Only match a pending message to an exact pair of addresses and message ID.
 function model(events,me,internetID=''){
   const mine=addr=>!!addr&&(addr===me||addr===internetID);
+  const partialWeather=[];
   const threads=new Map(),heard=new Map(),sent=new Map(),seen=new Map();
   let rx=0,texts=0,acks=0;
   const key=(a,b,id)=>a+'>'+b+'#'+id;
   for(const e of events){
+    if(e.partial){if(e.possibleWX)partialWeather.push(e);continue;}
     const out=e.dir==='TX';
     if(!out){
       rx++;
@@ -850,6 +935,9 @@ function model(events,me,internetID=''){
       if(!st){st={call:e.src,count:0};heard.set(e.src,st)}
       st.last=e;st.count++;
       if(e.pos)st.position=e;
+      // Key the role by exact source, including SSID. A path is not a sender.
+      if(e.type==='Digipeater')st.digipeater=true;
+      if(e.type==='Other'||(e.type==='Digipeater'&&!e.pos))st.report=e;
       if(e.wx)st.weather=e;
       if(e.type==='Status')st.status=e.info.slice(1);
       const device=devices[e.path.split(',')[0]];if(device)st.device=device;
@@ -882,7 +970,207 @@ function model(events,me,internetID=''){
     if(out)sent.set(k,item);else texts++;
     if(e.id)seen.set(k,item);
   }
-  return {rx,texts,acks,threads,stations:[...heard.values()].sort((a,b)=>b.last.at-a.last.at)};
+  return {rx,texts,acks,threads,partialWeather,stations:[...heard.values()].sort((a,b)=>b.last.at-a.last.at)};
+}
+
+// SPDX-License-Identifier: GPL-3.0-or-later
+// 9600 Hz Classic monitor stream. This function also runs in a dedicated worker.
+// Each candidate comes from a single demodulation. Never splice hypotheses.
+function scanTones(samples){
+  const good=new Map(),fragments=new Map(),n=samples.length,twopi=Math.PI*2;
+  const bits=new Uint8Array((n>>>2)+64),bytes=new Uint8Array(330);
+  const crcTable=Uint16Array.from({length:256},(_,x)=>{
+    for(let j=0;j<8;j++)x=x&1?(x>>>1)^0x8408:x>>>1;
+    return x;
+  });
+  function submit(start,end,closed,at){
+    if(end-start<64||end-start>3200)return;
+    let runs=0,k=0,v=0,q=0,broken=false;
+    for(let j=start;j<end;j++){
+      const b=bits[j];
+      if(b){if(++runs>5){broken=true;break}}
+      else if(runs===5){runs=0;continue}else runs=0;
+      v|=b<<q;
+      if(++q===8){if(k>=330){broken=true;break}bytes[k++]=v;q=0;v=0}
+    }
+    if(k<8)return;
+    let crc=0xffff;
+    if(closed&&!broken&&!q&&runs!==5&&k>=18){
+      for(let i=0;i<k;i++)crc=(crc>>>8)^crcTable[(crc^bytes[i])&255];
+      if(crc===0xf0b8){
+        const frame=bytes.slice(0,k-2);
+        good.set(frame.join(','),{frame,at,end:at+8*(end-start)});
+        return;
+      }
+    }
+    // Keep only plausible text runs in a damaged frame. The raw bytes and
+    // their confidence stay separate from every verified packet.
+    let pid=-1,run=0,longest=0,letters=0;
+    for(let j=0;j<k-1;j++)if(bytes[j]===3&&bytes[j+1]===240){pid=j;break}
+    const payload=pid<0?0:pid+2;
+    for(let j=payload;j<k;j++){
+      const ch=bytes[j];
+      if(ch>=32&&ch<127){longest=Math.max(longest,++run);if((ch|32)>=97&&(ch|32)<=122)letters++}
+      else run=0;
+    }
+    if(letters<1||longest<(pid<0?12:3))return;
+    if(pid<0&&!/[A-Za-z]{3}|[0-9]{3}/.test(String.fromCharCode(...bytes.subarray(0,k))))return;
+    const score=longest+letters+(pid>=0?60:0)+(closed&&!broken&&!q?10:0);
+    const key=Math.round(at/1200);
+    if(score>(fragments.get(key)?.score||0))fragments.set(key,{frame:bytes.slice(0,Math.min(330,k)),at,end:at+8*(end-start),score,reason:closed&&!broken&&!q&&runs!==5&&k>=18?'Checksum mismatch':'Incomplete audio frame'});
+  }
+  function hdlc(count,step,start){
+    let word=0,from=-1;
+    for(let i=0;i<count;i++){
+      word=(word<<1|bits[i])&255;
+      if(word!==126)continue;
+      if(from>=0&&i-7-from>=64)submit(from,i-7,true,from*step+start);
+      from=i+1;
+    }
+    if(from>=0&&count-from>=64)submit(from,count,false,from*step+start);
+  }
+  const cost=new Float32Array(n),x=samples;
+  const clocks=[8,8.003,7.994,8.007,7.99];
+  for(const width of [8,10]){
+    const taps=[];
+    for(let j=0;j<width;j++){
+      const a=twopi*j/8,b=a*11/6;
+      taps.push([Math.cos(a),Math.sin(a),Math.cos(b),Math.sin(b)]);
+    }
+    for(let i=0;i<=n-width;i++){
+      let u=0,v=0,w=0,z=0;
+      for(let j=0;j<width;j++){
+        const y=x[i+j],t=taps[j];u+=y*t[0];v+=y*t[1];w+=y*t[2];z+=y*t[3];
+      }
+      cost[i]=(u*u+v*v+1e-9)/(w*w+z*z+1e-9);
+    }
+    for(const step of clocks)for(const bias of [1,0.5,2,0.25,4])for(let offset=0;offset<8;offset++){
+      let previous=0,count=0;
+      for(let i=offset;i<=n-width;i+=step){
+        const b=cost[Math.round(i)]>bias?1:0;bits[count++]=+(b===previous);previous=b;
+      }
+      hdlc(count,step,offset);
+    }
+  }
+  // Continuous-phase Bell 202. A space advances by -1/6 of a turn relative
+  // to a mark. Keep all six possible end phases and trace back the best path.
+  const m=new Float64Array(6),next=new Float64Array(6);
+  const paths=new Uint8Array(bits.length*6);
+  const cos=Float64Array.from({length:60},(_,i)=>Math.cos(twopi*i/48));
+  for(const step of [8,8.003,7.996,8.00390625,7.998,8.0029296875]){
+    for(let off=0;off<8;off++){
+      const len=Math.floor((n-off)/step);
+      if(len<110)continue;
+      const energy=new Float64Array(4*len);
+      for(let i=0;i<len;i++){
+        const t=off+i*step;
+        for(let j=Math.ceil(t);j<t+step&&j<n;j++){
+          const k=Math.round((j-t)*6)%48,l=Math.round((j-t)*11)%48,v=x[j];
+          energy[4*i]+=v*cos[k];energy[4*i+1]+=v*cos[k+12];
+          energy[4*i+2]+=v*cos[l];energy[4*i+3]+=v*cos[l+12];
+        }
+      }
+      // Relative amplitude and phase vary with the receiver's audio filters.
+      const profiles=step===8.00390625?[[45,1.5],[40,1.5]]:step===7.998||step===8.0029296875?[[40,1.5]]:[[0,1],[40,1.5],[45,1.5],[4,0.8]];
+      for(const [shift,gain] of profiles)for(let rot=0;rot<8;rot++){
+        const angles=Float64Array.from({length:60},(_,v)=>gain*cos[(v+shift)%48]);
+        m.fill(0);
+        for(let i=0;i<len;i++){
+          const a=energy[4*i],b=energy[4*i+1],c=energy[4*i+2],d=energy[4*i+3];
+          for(let j=0;j<6;j++){
+            const k=j===5?0:j+1,u=rot+8*j,v=rot+8*k;
+            const mark=m[j]+a*cos[u]-b*cos[u+12],space=m[k]+c*angles[v]-d*angles[v+12];
+            paths[i*6+j]=+(space>mark);next[j]=space>mark?space:mark;
+          }
+          m.set(next);
+        }
+        let j=0;for(let k=1;k<6;k++)if(m[k]>m[j])j=k;
+        let prev=0;
+        for(let i=len-1;i>=0;i--){
+          const b=paths[i*6+j];
+          bits[i+1]=+(prev===b);prev=b;j=(j+b)%6;
+        }
+        bits[0]=0;hdlc(len,step,off);
+      }
+    }
+  }
+  const frames=[...good.values()].sort((a,b)=>a.at-b.at);
+  const partial=[];
+  for(const f of [...fragments.values()].sort((a,b)=>b.score-a.score)){
+    if(!frames.concat(partial).some(x=>x.end>f.at+96&&x.at<f.end-96))partial.push(f);
+  }
+  return {frames,partial:partial.slice(0,5)};
+}
+function cableLevels(row){
+  const out=new Int8Array(28);
+  const level=q=>q===6?0:Math.sign(q-6)*(1<<(Math.abs(q-6)-1));
+  for(let j=0;j<14;j++){const v=row[j+4];out[2*j]=level((v/13)|0);out[2*j+1]=level(v%13)}
+  return out;
+}
+
+// Lifetime is the current USB audio session. Frame boundaries never span a
+// sequence gap, reconnect or replay. Overlap covers the maximum 330-byte frame.
+function cableDecoder(accept,onFailure){
+  let worker,closed=false,busy=false,expected=-1,cursor=0;
+  const width=40320,stride=11200,history=new Int8Array(width);
+  let written=0,next=stride;
+  const pending=[],recent=[];
+  function close(){closed=true;worker?.terminate();pending.length=0}
+  function fail(){if(!closed){close();onFailure()}}
+  function pump(){
+    if(closed||busy||!pending.length)return;
+    const job=pending.shift();busy=true;
+    worker.postMessage(job,[job.samples.buffer]);
+  }
+  try{
+    const data='const scan='+scanTones.toString()+';onmessage=({data:j})=>postMessage({id:j.id,base:j.base,...scan(j.samples)})';
+    const url=URL.createObjectURL(new Blob([data],{type:'text/javascript'}));
+    try{worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
+  }catch{fail();return {push(){},close}}
+  worker.onerror=fail;
+  worker.onmessage=({data})=>{
+    if(closed)return;
+    busy=false;
+    const {base,frames,partial,id}=data;
+    // Never make an uncertain fragment actionable. Defer trailing fragments
+    // until the next window can include their closing flag.
+    for(const group of [frames,partial]){
+      const uncertain=group===partial;
+      for(const hit of group){
+        const start=base+hit.at,end=base+hit.end;
+        if(uncertain&&end>id-320)continue;
+        if(recent.some(r=>r.end>start+80&&r.start<end-80&&(uncertain||r.good)))continue;
+        const bytes=Array.from(hit.frame);
+        const p=uncertain?partialPacket(bytes,hit.reason):
+          unpack(bytes)||partialPacket(bytes,'Unrecognized AX.25 header');
+        if(!p)continue;
+        recent.push({start,end,good:!uncertain});
+        accept({...p,audio:true});
+      }
+    }
+    while(recent.length&&recent[0].end<base)recent.shift();
+    pump();
+  };
+  function enqueue(){
+    if(written<560)return;
+    const samples=history.slice(0,written);
+    if(pending.length>=3){pending.shift();onFailure('slow')}
+    pending.push({samples,base:cursor-written,id:cursor});
+    pump();
+  }
+  function push(row){
+    if(closed)return;
+    const seq=row[3]&63;
+    if(expected>=0&&seq!==expected){
+      if(written&&next-written<stride)enqueue();
+      written=0;next=stride;cursor+=width;
+    }
+    expected=(seq+1)&63;
+    if(written===width){history.copyWithin(0,stride);written-=stride;next-=stride}
+    history.set(cableLevels(row),written);written+=28;cursor+=28;
+    if(written>=next){enqueue();next+=stride}
+  }
+  return {push,close};
 }
 
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -937,6 +1225,7 @@ function stopMonitor(tellRadio){
   if(!a)return;
   cableAudio=null;
   clearInterval(a.timer);
+  a.decode?.close();
   a.context.close().catch(()=>{});
   if(tellRadio&&a.owner===conn)a.owner.write(audioRequest(false)).catch(()=>{});
   updateMonitor();
@@ -947,6 +1236,13 @@ async function usbAudio(){
   if(!window.AudioContext){note('USB audio needs a browser with Web Audio.');return}
   const context=new AudioContext();
   const a=cableAudio={context,owner:conn,play:cablePlayer(context),last:0};
+  let warned=false;
+  a.decode=cableDecoder(p=>{
+    if(a===cableAudio&&a.owner===conn&&!mode)add(p);
+  },reason=>{
+    if(warned||a!==cableAudio)return;
+    warned=true;note(reason==='slow'?'Audio decoding fell behind. Some audio windows were missed.':'Browser decoder unavailable. USB playback and radio packets are still active.');
+  });
   const request=async()=>{
     if(a!==cableAudio||a.owner!==conn||a.busy||homeProbe||setupWait||writing)return;
     a.busy=true;
@@ -1487,8 +1783,8 @@ const isMine=a=>!!a&&(a===me||a===netAddress());
 const activeID=()=>!mode&&sendRoute==='internet'?netID:me;
 const mapID=()=>!mode&&(linkMode==='internet'||!me)?netID:me;
 const routeName=r=>r==='internet'?'Internet':'Radio';
-const packetSource=e=>e.both?'Radio + Internet':routeName(e.route);
-const showRoute=e=>onlineMode()||e.route==='internet'||e.both;
+const packetSource=e=>e.audio?'USB audio':e.both?'Radio + Internet':routeName(e.route);
+const showRoute=e=>e.audio||onlineMode()||e.route==='internet'||e.both;
 const connectionFor=r=>r==='internet'?net:r==='radio'?conn:null;
 function canSend(route){
  if(mode||writing||route!==sendRoute)return false;
@@ -2330,6 +2626,11 @@ function radioSent(p,sentBy,link){
 }
 function add(p,dir='RX'){
   const e=record(p,dir);
+  // One reception can arrive over both paths. Never drop native retries.
+  if(dir==='RX'&&!e.partial&&e.route!=='internet'){
+    const old=events.slice(-50).findLast(v=>v.dir==='RX'&&!v.partial&&v.route!=='internet'&&!!v.audio!==!!e.audio&&e.at-v.at>=0&&e.at-v.at<6000&&raw(v)===raw(e));
+    if(old&&!old.alsoHeard){old.alsoHeard=true;return old}
+  }
   if(dir==='TX'&&conn&&!p.sentBy&&p.route!=='internet')txLinks.set(e,conn);
   if(!mode && dir==='RX' && e.route!=='internet' && e.wx && Object.keys(e.wx).length)receivedWX.add(e);
   events.push(e);if(events.length>maxRecords)events.shift();
@@ -2360,7 +2661,7 @@ function sidebar(){
   const m=modelNow;
   $('radio').value=radio;$('radio').disabled=!!(mode||conn||(connecting&&!returningBT)||writing||review);
   $('radio').title=mode?'Exit replay before switching radios':conn?'Disconnect before switching radios':'Choose a radio';
-  const counters={messages:unread.size,stations:m.stations.length,weather:m.stations.filter(x=>x.weather).length,log:events.length};
+  const counters={messages:unread.size,stations:m.stations.length,weather:m.stations.filter(x=>x.weather).length+m.partialWeather.length,log:events.length};
   $('nav').innerHTML='<h3>Workspace</h3>'+Object.entries(pages).map(([k,[ico,name]])=>button('page',ico,name+(counters[k]?count(counters[k]):''),page===k?'active':'',k)).join('');
   $('nav').querySelector('.active').setAttribute('aria-current','page');
   $('state').className=returningBT?'simulation':conn?'online':mode?'simulation':'';
@@ -2386,7 +2687,7 @@ function empty(ico,title,hint){
   return '<div class="empty">'+icon(ico)+'<strong>'+title+'</strong><p>'+hint+'</p></div>';
 }
 function chip(type){
-  const tone=({Position:'blue',Weather:'gold',ACK:'mint',Message:'violet',Reject:'red',Bulletin:'gold'})[type]||'neutral';
+  const tone=({Position:'blue',Digipeater:'mint',Weather:'gold',ACK:'mint',Message:'violet',Reject:'red',Bulletin:'gold'})[type]||'neutral';
   return '<span class="chip '+tone+'">'+esc(type)+'</span>';
 }
 function stats(m=modelNow){
@@ -2396,8 +2697,16 @@ function stats(m=modelNow){
 function section(title,action,content){
   return '<section class="card"><div class="rowhead"><h2>'+title+'</h2>'+action+'</div>'+content+'</section>';
 }
+function stationLabel(s){
+  return [s.digipeater?'Digipeater':'',s.device||s.last.path.split(',')[0]].filter(Boolean).join(' · ');
+}
+function stationReports(s){
+  const note=s.position?.detail||s.position?.pos.tail;
+  const lines=[s.status,note,s.report&&summary(s.report)].filter(Boolean);
+  return [...new Set(lines.length?lines:[summary(s.last)])].map(t=>'<p class="reportText">'+esc(t)+'</p>').join('');
+}
 function stationRow(s){
-  return '<button class="stationRow" data-action="details" data-arg="'+esc(s.call)+'"><i class="'+(s.weather?'gold':'blue')+'">'+icon(s.weather?'weather':s.position?'pin':'radio')+'</i><span class="grow"><strong>'+esc(s.call)+'</strong><small>'+(showRoute(s.last)?packetSource(s.last)+' · ':'')+esc(s.device||s.last.path.split(',')[0])+'</small></span><span class="right"><time>'+time(s.last.at)+'</time><small>'+s.count+' packet'+(s.count===1?'':'s')+'</small></span></button>';
+  return '<button class="stationRow" data-action="details" data-arg="'+esc(s.call)+'"><i class="'+(s.weather?'gold':'blue')+'">'+icon(s.weather?'weather':s.position?'pin':'radio')+'</i><span class="grow"><strong>'+esc(s.call)+'</strong><small>'+(showRoute(s.last)?packetSource(s.last)+' · ':'')+esc(stationLabel(s))+'</small></span><span class="right"><time>'+time(s.last.at)+'</time><small>'+s.count+' packet'+(s.count===1?'':'s')+'</small></span></button>';
 }
 function txState(e){
   if(e.route==='internet')return 'Submitted to APRS-IS';
@@ -2469,19 +2778,26 @@ function isRFCall(v){try{return station(v)===v}catch{return false}}
 function stationCard(s){
   const p=s.position?.pos;
   return '<section class="card station">'+stationRow(s)+'<div class="cardbody">'+
-    (s.weather?'<dl>'+metrics(s.weather.wx).map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join('')+'</dl><small>'+esc(mode?'Replay':s.weather.route==='internet'?'APRS-IS':'Radio')+' · Weather received '+full(s.weather.at)+'</small>':'')+
+    (s.weather?'<dl>'+metrics(s.weather.wx).map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join('')+'</dl><small>'+esc(mode?'Replay':s.weather.route==='internet'?'APRS-IS':s.weather.audio?'USB audio':'Radio')+' · Weather received '+full(s.weather.at)+'</small>':'')+
     (p?'<p class="coords">'+icon('pin')+coords(p)+'</p><small>Position received '+full(s.position.at)+'</small>':'')+
-    '<p>'+esc(s.status||s.position?.pos.tail||summary(s.last))+'</p><small>'+viaLabel(s.last.via)+'</small></div><div class="cardfoot">'+button('thread','message','Message','link',s.call,!!mode||s.call===activeID()||!isRFCall(s.call))+button('path','map','Map','link',s.call)+button('forStation','log','Packets','link',s.call)+'</div></section>';
+    stationReports(s)+'<small>'+viaLabel(s.last.via)+'</small></div><div class="cardfoot">'+button('thread','message','Message','link',s.call,!!mode||s.call===activeID()||!isRFCall(s.call))+button('path','map','Map','link',s.call)+button('forStation','log','Packets','link',s.call)+'</div></section>';
+}
+const lossWarning='Packet loss — data may be inaccurate';
+function fragmentView(p){
+  return '<strong class="lossWarning">'+lossWarning+'</strong><p class="reportText">'+esc(p.info)+'</p>'+
+    '<details><summary>Packet details</summary><p>'+esc(p.partial)+'</p><h4>Received bytes · Hex</h4><code class="reportText">'+esc(p.hex)+'</code></details>';
 }
 function stations(){
   const wx=page==='weather',list=modelNow.stations.filter(s=>!wx||s.weather);
-  if(wx)list.sort((a,b)=>b.weather.at-a.weather.at);
-  return list.length?'<div class="stationGrid">'+list.map(stationCard).join('')+'</div>':empty(wx?'weather':'radio',wx?'No weather reports yet':'No stations heard yet',wx?'Decoded APRS weather reports appear here with the time received.':'Stations appear after a valid packet arrives. GPS is optional.');
+  if(wx)list.push(...modelNow.partialWeather);
+  if(wx)list.sort((a,b)=>(b.weather?.at??b.at)-(a.weather?.at??a.at));
+  return list.length?'<div class="stationGrid">'+list.map(p=>p.partial?
+    '<section class="card station"><div class="cardbody"><h3>'+esc(p.src)+'</h3><small>'+full(p.at)+' · '+esc(mode?'Replay':p.audio?'USB audio':'Radio')+'</small><dl>'+metrics(p.possibleWX).map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+v+'</dd></div>').join('')+'</dl>'+fragmentView(p)+'</div></section>':stationCard(p)).join('')+'</div>':empty(wx?'weather':'radio',wx?'No weather reports yet':'No stations heard yet',wx?'Decoded APRS weather reports appear here with the time received.':'Stations appear after a valid packet arrives. GPS is optional.');
 }
-function raw(e){const p=e.outer||e;return p.src+'>'+p.path+':'+p.info}
+function raw(e){if(e.partial)return e.src+' · Partial · '+e.partial+' · '+e.info+' · '+e.hex;const p=e.outer||e;return p.src+'>'+p.path+':'+p.info}
 function packetRows(){
   const since=cutoff(),list=events.map((e,i)=>({e,i})).reverse().filter(({e})=>e.at>=since&&(!filter||e.type===filter)&&raw(e).toUpperCase().includes(query.toUpperCase()));
-  return list.length?list.map(({e,i})=>button('packet','','<time>'+full(e.at)+'</time><b class="'+(e.dir==='RX'?'good':'tx')+'">'+e.dir+'</b>'+chip(e.type)+'<code>'+(showRoute(e)?'<span class="routeTag">'+packetSource(e)+'</span>':'')+esc(raw(e))+'</code>','packet',i)).join(''):empty('log',events.length?'No matches':'No packets yet',events.length?'Change the search or filter.':'Open a KISS recording or connect the radio to start listening.');
+  return list.length?list.map(({e,i})=>button('packet','','<time>'+full(e.at)+'</time><b class="'+(e.dir==='RX'?'good':'tx')+'">'+e.dir+'</b>'+chip(e.type)+'<code>'+(showRoute(e)?'<span class="routeTag">'+packetSource(e)+'</span>':'')+(e.partial?'<strong class="lossWarning">'+lossWarning+'</strong>'+esc(e.src+' · '+e.info):esc(raw(e)))+'</code>','packet',i)).join(''):empty('log',events.length?'No matches':'No packets yet',events.length?'Change the search or filter.':'Open a KISS recording or connect the radio to start listening.');
 }
 function packetLog(){
   return '<section class="card"><div class="filters">'+periodPicker()+'<label>'+icon('search')+'<input type="search" id="query" aria-label="Search packet log" placeholder="Search callsign or text" value="'+esc(query)+'"></label><select id="filter" aria-label="Filter by packet type"><option value="">All types</option>'+[...new Set(events.map(e=>e.type))].sort().map(t=>'<option '+(filter===t?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select><div class="grow"></div>'+button('clear','clear','Clear log','','',!!mode||!events.length||writing)+'</div><div id="rows">'+packetRows()+'</div></section>';
@@ -2559,10 +2875,13 @@ const betaInfo = '<h4>APRS-4U 0.8 public beta</h4><p>Build 113 · Profiles can s
 function help(){
   if(onlineMode())return modal('Internet and Hybrid','<h4>Connect Internet</h4><p>Enter your own callsign and SSID. Leave the passcode blank for listening. Sending requires a verified APRS-IS connection. Use a separate SSID from your active radio to keep replies distinct.</p>'+passHelp+'<h4>Find stations</h4><p>Follow exact callsigns, choose a city, or enter a center and radius. The list and map update as packets arrive.</p><h4>Sending</h4><p>Send via applies to new messages, retries and acknowledgments. Switching routes creates a new message number and leaves the original attempt in the log. Use the receiving callsign and SSID for an ACK. APRS-4U never forwards packets between connections. Internet messages can still reach radio through other gateways.</p><p>All APRS traffic is public. Only a matching receipt confirms acknowledgment.</p>'+betaInfo,button('cancel','','Close','primary'));
   if(on890())return modal('D890UV quick start',d890Guide+messageGuide+'<h4>Check reception</h4><p>The connection counter shows incoming bytes and valid KISS frames for this session. A port can open without receiving any packets. Check for the first incoming station in the packet log.</p><h4>Messaging</h4><p>Set the D890UV APRS callsign and SSID under Settings. Verify the radio frequency before sending. Messages are public and direct. Only a matching acknowledgment confirms receipt. No automatic retry or acknowledgment is sent.</p><p>Disconnect before switching models. The two radios keep separate conversations.</p>'+betaInfo,button('cancel','','Close','primary'));
-  modal('UV-32 quick start',messageGuide+'<h4>Radio setup</h4><p>On Classic 1.1.114, open APRS, select USB and choose Listen over USB to hear receiver audio on this computer. Audio stays in this tab. On UV-32 firmware 1.1.112 or later, return to Home and choose Radio setup here. Read and review the callsign, frequency and interval before saving. You can also choose the frequency on the radio under Menu → 7 → 7 → 7.</p><p>On Classic 1.1.113, Automatic beacons keep running in KISS. Entering APRS starts a full interval. In APRS Settings, press 3 then OK to switch between Automatic and Manual, or 5 then OK to cycle power. Check for duplicate beacon schedules if you use another app.</p><h4>Incoming and outgoing</h4><p>RX shows received packets. TX includes handoffs. With UV-32 firmware 1.1.112 or later, the radio reports completed transmissions while connected, including beacons and messages. Radio sent confirms local transmission. A matching acknowledgment confirms the recipient replied. Weather reports count as received only when they arrive over the selected link.</p><h4>USB cable</h4><p>Use desktop Chrome or Edge. Close the flasher, programmer and any other console. On the UV-32, open <b>Menu → 7 (APRS)</b>. Select <b>Connect USB</b> here and choose the programming port. You can browse APRS on the radio while listening. On 1.1.32 and 1.1.33, stay on <b>APRS → Settings → KISS TNC</b> instead. If a cable drops, this tab will try to reopen the same port when it returns. If the browser treats it as a new port, choose Connect USB again. Packets missed while disconnected are not replayed.</p><h4>Bluetooth · Experimental</h4><p>Enable Bluetooth and return to Home. Select <b>Bluetooth</b> here and choose the UV-32. Wait for the Classic version, then open <b>Menu → 7 → 1 (KISS TNC)</b> and check the Bluetooth link. If your KISS screen offers link selection, press <b>#</b> in KISS TNC to cycle links or choose <b>1 USB · 2 Bluetooth · 3 Auto</b>. Classic 1.1.113 keeps RX and TX available on every APRS page. Press <b>7</b> from KISS for Settings, then <b>6</b> to return. Switching links discards unfinished packets. Auto-reconnect uses the same radio while this tab is open. It retries after 2, 5, 10, 20 and 30 seconds. Stop reconnect cancels it. The status panel counts only radio data and includes gaps in session time. Bluetooth verification alone cannot confirm reception. Save link log downloads the last 500 connection events for this session. Use Export log for packets.</p><h4>Messaging</h4><p>Set the exact station address. On 1.1.113, open APRS and select your link under <b>1 KISS</b>. Check the displayed power and callsign. On 1.1.112 and earlier, stay on KISS and press OK if it says Receive only. Use New message and review before transmitting. Messages are public and direct. A port write alone cannot confirm a transmission. Check Sent and Dropped on the radio.</p><p>A matching ACK confirms receipt. A written reply appears as a separate message. Acknowledgments and retries are manual. No automatic transmissions.</p><h4>Listening</h4><p>No GPS fix is needed. On 1.1.113, leaving KISS keeps the link active. Exit APRS or disconnect the app to stop PC access. Disconnect here and exit APRS before programming. Opening the KISS controls turns off automatic beaconing. Re-enable it on the radio if needed.</p><p>History shows the last 3,000 entries. File replay uses the time of import. Radio mode works offline. Internet and Hybrid use APRS-IS only after you connect.</p>'+betaInfo,button('cancel','','Close','primary'));
+  modal('UV-32 quick start',messageGuide+'<h4>Radio setup</h4><p>On Classic 1.1.114, open APRS, select USB and choose Listen over USB to hear receiver audio and decode packets in the browser. Partial reports appear in Weather and Packet log under Other. Audio stays in this tab. On UV-32 firmware 1.1.112 or later, return to Home and choose Radio setup here. Read and review the callsign, frequency and interval before saving. You can also choose the frequency on the radio under Menu → 7 → 7 → 7.</p><p>On Classic 1.1.113, Automatic beacons keep running in KISS. Entering APRS starts a full interval. In APRS Settings, press 3 then OK to switch between Automatic and Manual, or 5 then OK to cycle power. Check for duplicate beacon schedules if you use another app.</p><h4>Incoming and outgoing</h4><p>RX shows received packets. TX includes handoffs. With UV-32 firmware 1.1.112 or later, the radio reports completed transmissions while connected, including beacons and messages. Radio sent confirms local transmission. A matching acknowledgment confirms the recipient replied. Weather reports count as received only when they arrive over the selected link.</p><h4>USB cable</h4><p>Use desktop Chrome or Edge. Close the flasher, programmer and any other console. On the UV-32, open <b>Menu → 7 (APRS)</b>. Select <b>Connect USB</b> here and choose the programming port. You can browse APRS on the radio while listening. On 1.1.32 and 1.1.33, stay on <b>APRS → Settings → KISS TNC</b> instead. If a cable drops, this tab will try to reopen the same port when it returns. If the browser treats it as a new port, choose Connect USB again. Packets missed while disconnected are not replayed.</p><h4>Bluetooth · Experimental</h4><p>Enable Bluetooth and return to Home. Select <b>Bluetooth</b> here and choose the UV-32. Wait for the Classic version, then open <b>Menu → 7 → 1 (KISS TNC)</b> and check the Bluetooth link. If your KISS screen offers link selection, press <b>#</b> in KISS TNC to cycle links or choose <b>1 USB · 2 Bluetooth · 3 Auto</b>. Classic 1.1.113 keeps RX and TX available on every APRS page. Press <b>7</b> from KISS for Settings, then <b>6</b> to return. Switching links discards unfinished packets. Auto-reconnect uses the same radio while this tab is open. It retries after 2, 5, 10, 20 and 30 seconds. Stop reconnect cancels it. The status panel counts only radio data and includes gaps in session time. Bluetooth verification alone cannot confirm reception. Save link log downloads the last 500 connection events for this session. Use Export log for packets.</p><h4>Messaging</h4><p>Set the exact station address. On 1.1.113, open APRS and select your link under <b>1 KISS</b>. Check the displayed power and callsign. On 1.1.112 and earlier, stay on KISS and press OK if it says Receive only. Use New message and review before transmitting. Messages are public and direct. A port write alone cannot confirm a transmission. Check Sent and Dropped on the radio.</p><p>A matching ACK confirms receipt. A written reply appears as a separate message. Acknowledgments and retries are manual. No automatic transmissions.</p><h4>Listening</h4><p>No GPS fix is needed. On 1.1.113, leaving KISS keeps the link active. Exit APRS or disconnect the app to stop PC access. Disconnect here and exit APRS before programming. Opening the KISS controls turns off automatic beaconing. Re-enable it on the radio if needed.</p><p>History shows the last 3,000 entries. File replay uses the time of import. Radio mode works offline. Internet and Hybrid use APRS-IS only after you connect.</p>'+betaInfo,button('cancel','','Close','primary'));
 }
 function packetDetail(e){
   if(!e)return;
+  if(e.partial){
+    modal('Other · '+e.src,'<small>'+full(e.at)+'</small>'+(e.preview?'<p>'+esc(e.preview)+'</p>':'')+fragmentView(e),button('cancel','','Close'));return;
+  }
   const who=e.dir==='TX'?e.to:e.src;
   const talk=who&&who!==activeID()&&isRFCall(who)&&(!mode||modelNow.threads.has(who));
   const source=e.dir==='TX'?txState(e):'Received · '+packetSource(e);
@@ -2571,7 +2890,7 @@ function packetDetail(e){
 function stationDetail(s){
   if(!s)return;
   const p=s.position?.pos;
-  modal(s.call,'<p>'+esc(s.device||'Destination '+s.last.path.split(',')[0])+' · '+s.count+' received</p>'+(p?'<h4>Last position</h4><p>'+coords(p)+' · '+full(s.position.at)+'</p><a target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/?mlat='+p.lat+'&mlon='+p.lon+'#map=14/'+p.lat+'/'+p.lon+'">Open position on OpenStreetMap ↗</a>':'')+'<h4>Last packet</h4><code>'+esc(raw(s.last))+'</code>',button('path','map','Map','',s.call,s.call===activeID()||!isRFCall(s.call))+button('forStation','log','View packets','',s.call)+(mode?'':button('thread','message','Message','primary',s.call,s.call===activeID()||!isRFCall(s.call))));
+  modal(s.call,'<p>'+esc(stationLabel(s))+' · '+s.count+' received</p>'+(p?'<h4>Last position</h4><p>'+coords(p)+' · '+full(s.position.at)+'</p><a target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/?mlat='+p.lat+'&mlon='+p.lon+'#map=14/'+p.lat+'/'+p.lon+'">Open position on OpenStreetMap ↗</a>':'')+stationReports(s)+'<h4>Last packet</h4><code>'+esc(raw(s.last))+'</code>',button('path','map','Map','',s.call,s.call===activeID()||!isRFCall(s.call))+button('forStation','log','View packets','',s.call)+(mode?'':button('thread','message','Message','primary',s.call,s.call===activeID()||!isRFCall(s.call))));
 }
 
 function rememberCall(){
@@ -2649,9 +2968,10 @@ async function connect(method,previous=null,retry=null){
     const a=cableAudio;
     if(a&&a.owner===conn&&token===generation){
       a.last=Date.now();
+      a.decode?.push(row);
       try{a.play(row)}catch(e){stopMonitor(true);note('USB audio stopped. '+e.message)}
     }
-  }:null);
+  }:null,p=>{if(token===generation&&!mode)add(p)});
   const consume=bytes=>{
     if(token!==generation||mode)return;
     if(recvSetup(bytes)||receiveHome(bytes))return;
@@ -2750,13 +3070,13 @@ function exitReplay(){
 async function openFile(file){
   if(!file||conn||net||mode||connecting)return;
   if(file.size>4*1024*1024)throw Error('Choose a binary KISS recording under 4 MB.');
-  const data=[];const push=decoder(p=>{data.push(record(p));if(data.length>maxRecords)data.shift()});
-  push(new Uint8Array(await file.arrayBuffer()));
+  const data=[],keep=p=>{data.push(record(p));if(data.length>maxRecords)data.shift()};const push=decoder(keep,null,null,keep);
+  push(new Uint8Array(await file.arrayBuffer()));push.finish();
   if(!data.length)throw Error('No complete KISS port 0 APRS frames found.');
   replay('file',data);
 }
 function exportLog(){
-  const lines=events.map(e=>new Date(e.at).toISOString()+' '+e.dir+' '+(e.sentBy?'[Radio sent · '+e.sentBy+'] ':'')+(e.route==='internet'?'[Internet] ':'')+raw(e).replace(/[\r\n]/g,' '));
+  const lines=events.map(e=>new Date(e.at).toISOString()+' '+e.dir+' '+(e.audio?'[USB audio] ':'')+(e.sentBy?'[Radio sent · '+e.sentBy+'] ':'')+(e.route==='internet'?'[Internet] ':'')+raw(e).replace(/[\r\n]/g,' '));
   downloadText('APRS-4U_'+(on890()?'D890UV_':'UV32_')+(mode?mode+'_':''),lines);
 }
 function downloadText(prefix,lines){
