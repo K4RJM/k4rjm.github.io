@@ -512,7 +512,7 @@ dialog::backdrop{background:#040d1c88;backdrop-filter:blur(3px)}
 <body>
 <header>
   <div class="brand"><span aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Ham-<b>Rx</b></div>
-  <div class="product">APRS-4U</div><span class="version" title="APRS-4U 0.8 · Classic 1.1.121">UAT · 0.8 · 121</span>
+  <div class="product">APRS-4U</div><span class="version" title="APRS-4U 0.8 · Classic 1.1.122">UAT · 0.8 · 122</span>
   <label class="picker"><span data-icon="radio"></span><select id="radio" aria-label="Radio model" autocomplete="off">
     <option value="uv32">Baofeng UV-32</option>
     <option value="d890">AnyTone D890UV</option>
@@ -1123,7 +1123,7 @@ function cableDecoder(accept,onFailure){
     worker.postMessage(job,[job.samples.buffer]);
   }
   try{
-    const data='const scan='+scanTones.toString()+';onmessage=({data:j})=>postMessage({id:j.id,base:j.base,...scan(j.samples)})';
+    const data='const scan='+scanTones.toString()+';onmessage=({data:j})=>postMessage({id:j.id,final:j.final,base:j.base,...scan(j.samples)})';
     const url=URL.createObjectURL(new Blob([data],{type:'text/javascript'}));
     try{worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
   }catch{fail();return {push(){},close}}
@@ -1131,14 +1131,14 @@ function cableDecoder(accept,onFailure){
   worker.onmessage=({data})=>{
     if(closed)return;
     busy=false;
-    const {base,frames,partial,id}=data;
+    const {base,frames,partial,id,final}=data;
     // Never make an uncertain fragment actionable. Defer trailing fragments
     // until the next window can include their closing flag.
     for(const group of [frames,partial]){
       const uncertain=group===partial;
       for(const hit of group){
         const start=base+hit.at,end=base+hit.end;
-        if(uncertain&&end>id-320)continue;
+        if(uncertain&&!final&&end>id-320)continue;
         if(recent.some(r=>r.end>start+80&&r.start<end-80&&(uncertain||r.good)))continue;
         const bytes=Array.from(hit.frame);
         const p=uncertain?partialPacket(bytes,hit.reason):
@@ -1151,12 +1151,18 @@ function cableDecoder(accept,onFailure){
     while(recent.length&&recent[0].end<base)recent.shift();
     pump();
   };
-  function enqueue(){
+  function enqueue(final=false){
     if(written<560)return;
     const samples=history.slice(0,written);
     if(pending.length>=3){pending.shift();onFailure('slow')}
-    pending.push({samples,base:cursor-written,id:cursor});
+    pending.push({samples,base:cursor-written,id:cursor,final});
     pump();
+  }
+  // Finish short transmissions and prevent joining bursts across a closed gate.
+  function endBurst(){
+    if(closed||!written)return;
+    enqueue(true);
+    written=0;next=stride;expected=-1;cursor+=width;
   }
   function push(row){
     if(closed)return;
@@ -1170,7 +1176,7 @@ function cableDecoder(accept,onFailure){
     history.set(cableLevels(row),written);written+=28;cursor+=28;
     if(written>=next){enqueue();next+=stride}
   }
-  return {push,close};
+  return {push,close,endBurst};
 }
 
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -1195,7 +1201,7 @@ function cablePlayer(context){
     source.start(next);
     next+=buffer.duration;
   }
-  return row=>{
+  function play(row){
     const seq=row[3]&63;
     if(expected>=0){
       const gap=(seq-expected)&63;
@@ -1207,7 +1213,12 @@ function cablePlayer(context){
       add(level[Math.floor(row[j]/13)]);
       add(level[row[j]%13]);
     }
+  }
+  play.endBurst=()=>{
+    expected=-1;
+    while(count)add(0);
   };
+  return play;
 }
 let cableAudio=null;
 function monitorLabel(){
@@ -2968,8 +2979,17 @@ async function connect(method,previous=null,retry=null){
     const a=cableAudio;
     if(a&&a.owner===conn&&token===generation){
       a.last=Date.now();
-      a.decode?.push(row);
-      try{a.play(row)}catch(e){stopMonitor(true);note('USB audio stopped. '+e.message)}
+      try{
+        if(row[3]&64){
+          a.gateOpen=true;
+          a.decode?.push(row);
+          a.play(row);
+        }else if(a.gateOpen){
+          a.gateOpen=false;
+          a.decode?.endBurst?.();
+          a.play.endBurst();
+        }
+      }catch(e){stopMonitor(true);note('USB audio stopped. '+e.message)}
     }
   }:null,p=>{if(token===generation&&!mode)add(p)});
   const consume=bytes=>{
