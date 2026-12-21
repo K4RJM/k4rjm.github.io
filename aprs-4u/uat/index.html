@@ -339,6 +339,11 @@ dialog::backdrop{background:#040d1c88;backdrop-filter:blur(3px)}
 
 .lossWarning{display:block;color:var(--gold);font:600 .9rem/1.4 system-ui;margin:.35rem 0}.station details summary{cursor:pointer;color:var(--blue)}.packet code:has(.lossWarning){white-space:normal;overflow-wrap:anywhere}
 
+.usbBaud{display:flex;align-items:center;justify-content:space-between;gap:5px;margin:6px 9px 2px;font-size:13px;font-weight:600}
+.usbBaud select{width:auto;min-width:0;min-height:32px;font-size:13px;padding:4px 6px;font-variant-numeric:tabular-nums}
+#baudHelp{font-size:12px;line-height:1.4;color:var(--muted);margin:4px 9px 7px}
+#audioStats{font-variant-numeric:tabular-nums}
+
 .bubble .sender.link{display:inline;font-size:inherit;padding:0;font-weight:650}
 .rowhead h2 .callMap.link{font-weight:650;font-size:16px;gap:7px}
 .sender:hover,.callMap:hover{text-decoration:underline}
@@ -512,7 +517,7 @@ dialog::backdrop{background:#040d1c88;backdrop-filter:blur(3px)}
 <body>
 <header>
   <div class="brand"><span aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Ham-<b>Rx</b></div>
-  <div class="product">APRS-4U</div><span class="version" title="APRS-4U 0.8 · Classic 1.1.123">UAT · 0.8 · 123</span>
+  <div class="product">APRS-4U</div><span class="version" title="APRS-4U 0.8 · Classic 1.1.124">UAT · 0.8 · 124</span>
   <label class="picker"><span data-icon="radio"></span><select id="radio" aria-label="Radio model" autocomplete="off">
     <option value="uv32">Baofeng UV-32</option>
     <option value="d890">AnyTone D890UV</option>
@@ -1239,7 +1244,15 @@ function monitorLabel(){
   return Date.now()-cableAudio.last<1500?
     (cableAudio.pcm?'Stop USB audio · 8-bit':'Stop USB audio'):'Stop audio · Waiting';
 }
+function audioSummary(){
+  const a=cableAudio;
+  if(!a)return '';
+  if(!a.blocks)return conn?.baudRate===230400?'Waiting for audio · Check KISS → 4 Fast':'Waiting for audio · Check KISS → 1 USB';
+  return (a.samples/9600).toFixed(1)+' s audio · '+a.blocks.toLocaleString()+' blocks · '+a.gaps+' audio '+(a.gaps===1?'gap':'gaps');
+}
 function updateMonitor(){
+  const stats=$('audioStats');
+  if(stats)stats.textContent=cableAudio?audioSummary():'';
   for(const b of document.querySelectorAll('[data-action="usbAudio"]')){
     const s=monitorLabel();
     if(b.textContent!==s)b.textContent=s;
@@ -1260,7 +1273,7 @@ async function usbAudio(){
   if(!conn?.usbPort||on890()||transport!=='usb'||mode)return;
   if(!window.AudioContext){note('USB audio needs a browser with Web Audio.');return}
   const context=new AudioContext();
-  const a=cableAudio={context,owner:conn,play:cablePlayer(context),last:0};
+  const a=cableAudio={context,owner:conn,play:cablePlayer(context),last:0,blocks:0,gaps:0,samples:0};
   let warned=false;
   a.decode=cableDecoder(p=>{
     if(a===cableAudio&&a.owner===conn&&!mode)add(p);
@@ -1306,11 +1319,13 @@ function bridgeResponseVariant(challenge,response){
 // No radio programming, bootloader, query or configuration commands are used.
 
 
-async function usbLink(api,consume,ended,previous=null){
+async function usbLink(api,consume,ended,previous=null,baudRate=115200){
+  if(baudRate!==115200&&baudRate!==230400)throw Error('Choose 115200 or 230400 for USB.');
   if(!api)throw Error('Web Serial is unavailable. Open this file in desktop Chrome or Edge.');
   const port=previous||await api.requestPort();
   if(port.getInfo?.().bluetoothServiceClassId)throw Error('Choose the UV-32 programming cable for USB.');
-  const link=await serialLink(port,consume,ended,'USB cable');
+  const link=await serialLink(port,consume,ended,'USB cable',baudRate);
+  link.baudRate=baudRate;
   link.usbPort=port;
   return link;
 }
@@ -1330,9 +1345,9 @@ async function anytoneLink(api,consume,ended,mapped=false){
   return serialLink(port,consume,ended,'D890UV Bluetooth');
 }
 
-async function serialLink(port,consume,ended,label){
+async function serialLink(port,consume,ended,label,baudRate=115200){
   // Web Serial requires a rate even for virtual RFCOMM ports.
-  await port.open({baudRate:115200,dataBits:8,stopBits:1,parity:'none',flowControl:'none'});
+  await port.open({baudRate,dataBits:8,stopBits:1,parity:'none',flowControl:'none'});
   let reader,closing=false;
   try{reader=port.readable.getReader()}catch(e){await port.close();throw e}
   const reading=(async()=>{
@@ -1363,7 +1378,7 @@ async function serialLink(port,consume,ended,label){
       tail=done.catch(()=>{});
       return done;
     },
-    async close(){closing=true;try{await reader.cancel()}catch{}await reading}
+    async close(){await tail;closing=true;try{await reader.cancel()}catch{}await reading}
   };
 }
 
@@ -2061,7 +2076,7 @@ function radioPanel(){
       <span id="streamStatus">${stream}</span>
       ${on890()?'':autoOption('autoBT')}</div>
     ${summary}
-    ${conn?.usbPort&&!on890()&&transport==='usb'?'<div class="radioBottom"><span>Receive audio · Classic 1.1.114 · Open APRS on the UV-32</span>'+button('usbAudio','',monitorLabel(),'link')+'</div>':''}
+    ${conn?.usbPort&&!on890()&&transport==='usb'?'<div class="radioBottom"><span id="audioStats">'+(cableAudio?audioSummary():'USB audio · '+(conn.baudRate===230400?'KISS → 4 Fast':'KISS → 1 USB'))+'</span>'+button('usbAudio','',monitorLabel(),'link')+'</div>':''}
     <div class="radioBottom">
       <div>${hint?'<p>'+hint.trim()+'</p>':''}${gap}</div>
       ${conn&&!on890()?'<div>'+button('homeVersion','radio','Check Classic at Home','link','',writing)+(['1.1.110','1.1.111','1.1.112','1.1.113','1.1.114'].includes(classicVersion)?button('homeHealth','download','Save diagnostics at Home','link','',writing):'')+'</div>':''}
@@ -2513,6 +2528,12 @@ let page='home',peer='',transport='',conn=null,connecting=false,writing=false,ge
 // One tab, one explicitly selected adapter. Never choose a similar device
 // by vendor/product ID, write a probe, or replay an interrupted send.
 let returningUSB=null;
+let usbBaud=fetchLocal('.usbBaud',115200)===230400?230400:115200;
+function speedPicker(){
+  const fast=usbBaud===230400;
+  return '<label class="usbBaud">USB baud<select id="usbBaud" aria-describedby="baudHelp"><option value="115200"'+(!fast?' selected':'')+'>115200</option><option value="230400"'+(fast?' selected':'')+'>230400</option></select></label>'+
+    '<div id="baudHelp">'+(fast?'Classic 1.1.124 · KISS → 4 Fast':'KISS → 1 USB or 3 Auto')+'</div>';
+}
 function forgetUSB(){
   returningUSB?.removeEventListener('connect',resumeUSB);
   returningUSB=null;
@@ -2690,13 +2711,13 @@ function sidebar(){
   $('nav').innerHTML='<h3>Workspace</h3>'+Object.entries(pages).map(([k,[ico,name]])=>button('page',ico,name+(counters[k]?count(counters[k]):''),page===k?'active':'',k)).join('');
   $('nav').querySelector('.active').setAttribute('aria-current','page');
   $('state').className=returningBT?'simulation':conn?'online':mode?'simulation':'';
-  const method=on890()?(transport==='com'?'Bluetooth · COM':'Bluetooth · SPP'):transport==='bt'?'Bluetooth · Beta':'USB cable · 115200';
+  const method=on890()?(transport==='com'?'Bluetooth · COM':'Bluetooth · SPP'):transport==='bt'?'Bluetooth · Beta':'USB cable · '+(conn?.baudRate||usbBaud);
   $('state').innerHTML='<strong>'+(returningBT?'Reconnecting':conn?'Connected':connecting?'Connecting…':mode==='demo'?'Demo mode':mode?'File replay':'Not connected')+'</strong>'+(returningBT?'<small id="retryTime"></small>':conn?'<span class="method">'+method+'</span><small id="traffic"></small>':'');
   connectionStats();updateRadioStatus();
   $('links').innerHTML=mode?button('exit','off',mode==='demo'?'Exit demo':'Close file'):conn?button('disconnect','off','Disconnect','',null,writing)+(conn.usbPort&&!on890()&&transport==='usb'?button('usbAudio','',monitorLabel()):''):
     returningBT?button('stopBT','off','Stop reconnect'):
     on890()?button('spp','bt','Bluetooth <small>Beta</small>','blue','',connecting):
-    button('usb','usb','Connect USB','','',connecting)+button('bt','bt','Bluetooth <small>Beta</small>','blue','',connecting)+
+    (connecting||returningUSB?'':speedPicker())+button('usb','usb','Connect USB','','',connecting)+button('bt','bt','Bluetooth <small>Beta</small>','blue','',connecting)+
     (returningUSB?button('stopUSB','off','Stop reconnect'):'');
   $('demo').hidden=!!(mode||conn||(page==='home'&&!events.length));$('demo').disabled=connecting;
   $('demo').innerHTML=icon('demo')+'Explore demo';$('demo').dataset.action='demo';
@@ -2992,6 +3013,9 @@ async function connect(method,previous=null,retry=null){
   },on890()?null:(p,origin)=>{if(token===generation&&conn)radioSent(p,origin,conn)},method==='usb'&&!on890()?row=>{
     const a=cableAudio;
     if(a&&a.owner===conn&&token===generation){
+      const seq=row[3]&63,pcm=row[2]===80;
+      if(a.expected!=null&&a.pcm===pcm&&seq!==a.expected)a.gaps++;
+      a.expected=(seq+1)&63;a.blocks++;a.samples+=pcm?56:28;
       a.last=Date.now();a.pcm=row[2]===80;
       try{
         if(row[3]&64){
@@ -3040,7 +3064,7 @@ async function connect(method,previous=null,retry=null){
   };
   try{
     const link=on890()?await anytoneLink(navigator.serial,consume,end,method==='com'):
-      method==='usb'?await usbLink(navigator.serial,consume,end,previous):
+      method==='usb'?await usbLink(navigator.serial,consume,end,previous,usbBaud):
       await bluetoothLink(navigator.bluetooth,consume,end,previous,retry?.abort.signal);
     if(token!==generation){await link.close();return}
     // A later drop starts a new retry cycle, even after the fifth attempt.
@@ -3191,6 +3215,10 @@ document.addEventListener('input',e=>{
   if(e.target.id==='text'){drafts.set(peer,e.target.value);$('length').textContent=e.target.value.length+' / 67'}
 });
 document.addEventListener('change',e=>{
+  if(e.target.id==='usbBaud'&&!conn&&!connecting&&!returningUSB&&!on890()){
+    usbBaud=e.target.value==='230400'?230400:115200;
+    storeLocal('.usbBaud',usbBaud);refresh();
+  }
   if(e.target.id==='autoBT'){
     autoBT=e.target.checked;storeLocal('.autoBT',autoBT);
     if(!autoBT&&returningBT)stopBT();
