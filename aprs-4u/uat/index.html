@@ -512,7 +512,7 @@ dialog::backdrop{background:#040d1c88;backdrop-filter:blur(3px)}
 <body>
 <header>
   <div class="brand"><span aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Ham-<b>Rx</b></div>
-  <div class="product">APRS-4U</div><span class="version" title="APRS-4U 0.8 · Classic 1.1.122">UAT · 0.8 · 122</span>
+  <div class="product">APRS-4U</div><span class="version" title="APRS-4U 0.8 · Classic 1.1.123">UAT · 0.8 · 123</span>
   <label class="picker"><span data-icon="radio"></span><select id="radio" aria-label="Radio model" autocomplete="off">
     <option value="uv32">Baofeng UV-32</option>
     <option value="d890">AnyTone D890UV</option>
@@ -773,8 +773,11 @@ function decoder(accept,onSent,onAudio,onPartial){
         if(packet)accept(packet);
         else if(bytes.length)emit(quote?'Truncated escape':'Damaged or unsupported AX.25 header',bytes);
       }
-      if(onAudio&&!quote&&row?.length===18&&row[0]===6&&row[1]===72&&row[2]===65&&
-         row[3]<128&&row.every(v=>v<169))onAudio(row);
+      // KISS hardware frames carry audio only. The HP payload can contain
+      // all 256 byte values after unescaping. HA is the older base-13 format.
+      if(onAudio&&!quote&&row?.[0]===6&&row[1]===72&&row[3]<128&&
+         ((row[2]===80&&row.length===60)||
+          (row[2]===65&&row.length===18&&row.every(v=>v<169))))onAudio(row);
       if(onSent&&!quote&&row?.[0]===6&&row[1]===72&&row[2]===82&&[1,2].includes(row[3])){
         const p=unpack(row.slice(4));
         if(p)onSent(p,row[3]===1?'keypad':'host');
@@ -1102,6 +1105,7 @@ function scanTones(samples){
   return {frames,partial:partial.slice(0,5)};
 }
 function cableLevels(row){
+  if(row[2]===80)return Int8Array.from(row.slice(4),v=>v-128);
   const out=new Int8Array(28);
   const level=q=>q===6?0:Math.sign(q-6)*(1<<(Math.abs(q-6)-1));
   for(let j=0;j<14;j++){const v=row[j+4];out[2*j]=level((v/13)|0);out[2*j+1]=level(v%13)}
@@ -1111,7 +1115,7 @@ function cableLevels(row){
 // Lifetime is the current USB audio session. Frame boundaries never span a
 // sequence gap, reconnect or replay. Overlap covers the maximum 330-byte frame.
 function cableDecoder(accept,onFailure){
-  let worker,closed=false,busy=false,expected=-1,cursor=0;
+  let worker,closed=false,busy=false,expected=-1,cursor=0,format=0;
   const width=40320,stride=11200,history=new Int8Array(width);
   let written=0,next=stride;
   const pending=[],recent=[];
@@ -1167,13 +1171,12 @@ function cableDecoder(accept,onFailure){
   function push(row){
     if(closed)return;
     const seq=row[3]&63;
-    if(expected>=0&&seq!==expected){
-      if(written&&next-written<stride)enqueue();
-      written=0;next=stride;cursor+=width;
-    }
-    expected=(seq+1)&63;
+    // Neither a missing block nor a format change is continuous audio.
+    if(expected>=0&&(seq!==expected||format!==row[2]))endBurst();
+    format=row[2];expected=(seq+1)&63;
     if(written===width){history.copyWithin(0,stride);written-=stride;next-=stride}
-    history.set(cableLevels(row),written);written+=28;cursor+=28;
+    const block=cableLevels(row);
+    history.set(block,written);written+=block.length;cursor+=block.length;
     if(written>=next){enqueue();next+=stride}
   }
   return {push,close,endBurst};
@@ -1181,11 +1184,15 @@ function cableDecoder(accept,onFailure){
 
 // SPDX-License-Identifier: GPL-3.0-or-later
 // KISS hardware control, separate from the AX.25 send queue.
-const audioRequest=enabled=>Uint8Array.of(192,6,72,65,enabled?1:0,192);
+// 1.1.122 ignores the second request. 1.1.123 keeps PCM on renewals.
+// Send both complete hardware requests in one write, never as AX.25 data.
+const audioRequest=enabled=>enabled
+  ?Uint8Array.of(192,6,72,65,1,192,192,6,72,65,2,192)
+  :Uint8Array.of(192,6,72,65,0,192);
 function cablePlayer(context){
   const level=Array.from({length:13},(_,i)=>i===6?0:Math.sign(i-6)*2**(Math.abs(i-6)-1)/64);
   const pcm=new Float32Array(28*20);
-  let next=0,count=0,expected=-1;
+  let next=0,count=0,expected=-1,format=0;
   function add(x){
     pcm[count++]=x;
     if(count!==pcm.length)return;
@@ -1203,12 +1210,18 @@ function cablePlayer(context){
   }
   function play(row){
     const seq=row[3]&63;
+    if(format&&format!==row[2])play.endBurst();
+    format=row[2];
     if(expected>=0){
       const gap=(seq-expected)&63;
-      if(gap<=8){for(let i=0;i<gap*28;i++)add(0)}
+      if(gap<=8){for(let i=0;i<gap*(format===80?56:28);i++)add(0)}
       else count=0;
     }
     expected=(seq+1)&63;
+    if(format===80){
+      for(let j=4;j<60;j++)add((row[j]-128)/128);
+      return;
+    }
     for(let j=4;j<18;j++){
       add(level[Math.floor(row[j]/13)]);
       add(level[row[j]%13]);
@@ -1223,7 +1236,8 @@ function cablePlayer(context){
 let cableAudio=null;
 function monitorLabel(){
   if(!cableAudio)return 'Listen over USB';
-  return Date.now()-cableAudio.last<1500?'Stop USB audio':'Stop audio · Waiting';
+  return Date.now()-cableAudio.last<1500?
+    (cableAudio.pcm?'Stop USB audio · 8-bit':'Stop USB audio'):'Stop audio · Waiting';
 }
 function updateMonitor(){
   for(const b of document.querySelectorAll('[data-action="usbAudio"]')){
@@ -2978,7 +2992,7 @@ async function connect(method,previous=null,retry=null){
   },on890()?null:(p,origin)=>{if(token===generation&&conn)radioSent(p,origin,conn)},method==='usb'&&!on890()?row=>{
     const a=cableAudio;
     if(a&&a.owner===conn&&token===generation){
-      a.last=Date.now();
+      a.last=Date.now();a.pcm=row[2]===80;
       try{
         if(row[3]&64){
           a.gateOpen=true;
